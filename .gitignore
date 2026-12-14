@@ -1,0 +1,73 @@
+# ==============================================================================
+# RDMS_Studica_WorldSkills — Strict Git Ignore Policy
+# Never commit credentials, SSH keys, runtime logs, backups, or large packages.
+# ==============================================================================
+
+# Secrets, credentials, keys, and local overrides
+*.pem
+*.key
+*.p12
+*.pfx
+*id_rsa*
+*id_ed25519*
+*id_ecdsa*
+.env
+.env.*
+secrets.*
+credentials.*
+*password*
+*.secret
+
+# Runtime logs, backups, and release bundles (keep .gitkeep)
+logs/*
+!logs/.gitkeep
+backups/*
+!backups/.gitkeep
+release/*
+!release/.gitkeep
+
+# Generated binary dependency caches & offline bundles (keep .gitkeep)
+packages/laptop/*
+!packages/laptop/.gitkeep
+packages/robot/*
+!packages/robot/.gitkeep
+packages/python_wheels/*
+!packages/python_wheels/.gitkeep
+packages/deb_packages/*
+!packages/deb_packages/.gitkeep
+packages/ros2_dependencies/*
+!packages/ros2_dependencies/.gitkeep
+
+# ROS 2 build artifacts & workspace outputs
+workspaces/laptop/build/
+workspaces/laptop/install/
+workspaces/laptop/log/
+workspaces/robot/build/
+workspaces/robot/install/
+workspaces/robot/log/
+**/build/
+**/install/
+**/log/
+
+# Python virtualenvs & caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.coverage
+
+# Frontend tooling
+node_modules/
+dist/
+
+# OS & editor clutter
+.DS_Store
+._*
+Thumbs.db
+*.swp
+*.swo
+.vscode/
+.idea/
