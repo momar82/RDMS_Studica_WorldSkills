@@ -130,6 +130,13 @@ class TestDashboardAPIIntegration(unittest.TestCase):
         self.assertEqual(self.client.get("/api/v1/diagnostics/ros2").status_code, 200)
         self.assertEqual(self.client.get("/api/v1/diagnostics/export").status_code, 200)
 
+        gpio_test = self.client.post("/api/v1/gpio/test-all")
+        self.assertEqual(gpio_test.status_code, 200)
+        body = gpio_test.json()
+        self.assertIn("outputs", body)
+        self.assertIn("inputs", body)
+        self.assertIn("summary", body)
+
 
 if __name__ == "__main__":
     unittest.main()

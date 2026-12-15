@@ -458,6 +458,7 @@
             <h2>VMX-pi GPIO Manager, Tester &amp; Live Monitor</h2>
             <div class="btn-row">
               <span class="badge warn" id="badge-gpio-driver">Studica DIO: Checking...</span>
+              <button type="button" class="btn btn-primary" id="btn-open-gpio-tester">Full GPIO Test Suite</button>
               <button type="button" class="btn btn-ok" data-robot-ctl="start-core" id="btn-gpio-start-core">Start Robot Core</button>
               <button type="button" class="btn" id="btn-gpio-refresh">Refresh Monitor</button>
               <button type="button" class="btn btn-primary" id="btn-gpio-apply">Save &amp; Apply GPIO to Robot</button>
@@ -786,6 +787,52 @@
       </div>
     </section>
   </main>
+
+  <!-- FULL GPIO DIAGNOSTIC & TEST SUITE MODAL (Tab 5) -->
+  <dialog id="gpio-test-dialog" aria-labelledby="gpio-test-title" style="max-width:980px; width:95vw;">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
+      <h1 id="gpio-test-title" style="margin:0;">Full VMX GPIO Hardware Test Suite</h1>
+      <span class="badge warn" id="badge-gpio-test-drv">Studica DIO: Checking...</span>
+    </div>
+    <div class="alert info" style="margin-bottom:10px;">
+      <strong>Live Readback Verification:</strong> Automated output tests drive each enabled VMX Digital Output <code>HIGH (1)</code> then <code>LOW (0)</code> and verify real <code>/&lt;pin&gt;/state</code> hardware readback before restoring original states. Physically press inputs (Ch 11 Push Button, Ch 8 E-Stop, switches) to verify live edge transitions.
+    </div>
+    <div class="btn-row" style="margin-bottom:12px;">
+      <button type="button" class="btn btn-primary" id="btn-gt-run-all">&#x25B6; Run Full Auto Test (All Outputs)</button>
+      <button type="button" class="btn btn-ok" id="btn-gt-all-on">All Outputs ON</button>
+      <button type="button" class="btn" id="btn-gt-all-off">All Outputs OFF</button>
+      <button type="button" class="btn" id="btn-gt-reset-in">Reset Input Counters</button>
+      <button type="button" class="btn btn-ok" data-robot-ctl="start-core">Start Robot Core</button>
+      <button type="button" class="btn" id="btn-gt-export">Export Report</button>
+    </div>
+
+    <div class="grid-2">
+      <div>
+        <h3 style="margin:0 0 6px 0; font-size:13px;">A. Digital Outputs (Automated HIGH/LOW Verification)</h3>
+        <div class="table-wrapper" style="max-height:210px;">
+          <table>
+            <thead><tr><th>Output</th><th>Ch</th><th>Live</th><th>Test Result</th></tr></thead>
+            <tbody id="gt-outputs-body"></tbody>
+          </table>
+        </div>
+      </div>
+      <div>
+        <h3 style="margin:0 0 6px 0; font-size:13px;">B. Digital Inputs (Live Interactive Trigger Test)</h3>
+        <div class="table-wrapper" style="max-height:210px;">
+          <table>
+            <thead><tr><th>Input</th><th>Ch</th><th>Live</th><th>Transitions / Status</th></tr></thead>
+            <tbody id="gt-inputs-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div id="gt-log" class="console" style="height:130px; margin-top:10px;">[GPIO-TEST] Ready. Click 'Run Full Auto Test (All Outputs)' or press physical robot inputs.</div>
+
+    <div class="dialog-actions">
+      <button type="button" class="btn" id="btn-gt-close">Close Test Window</button>
+    </div>
+  </dialog>
 
   <!-- KEYBOARD TELEOPERATION MODAL (Tab 4) -->
   <dialog id="kbd-teleop-dialog" aria-labelledby="kbd-teleop-title">

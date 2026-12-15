@@ -1363,6 +1363,153 @@
     }
   });
 
+  // ---- TAB 5B: FULL GPIO HARDWARE TEST SUITE MODAL ----
+  const gpioTestDialog = $("gpio-test-dialog");
+  const gpioTestState = {
+    outputResults: {},   // name -> { status, detail }
+    inputPrev: {},       // name -> last bool
+    inputChanges: {},    // name -> transition count
+    logs: [],
+  };
+
+  function gtLog(line) {
+    const ts = new Date().toISOString().slice(11, 19);
+    gpioTestState.logs.push(`[${ts}] ${line}`);
+    gpioTestState.logs = gpioTestState.logs.slice(-80);
+    if ($("gt-log")) {
+      $("gt-log").textContent = gpioTestState.logs.join("\n");
+      $("gt-log").scrollTop = $("gt-log").scrollHeight;
+    }
+  }
+
+  function renderGpioTestModal(cfg, dioChannels, health) {
+    if (!gpioTestDialog?.open || !cfg) return;
+    const chans = dioChannels || {};
+    const drvBadge = $("badge-gpio-test-drv");
+    if (drvBadge && health) {
+      drvBadge.className = `badge ${health.titan_connected ? "ok" : "warn"}`;
+      drvBadge.textContent = health.titan_connected ? "Studica DIO: Live (10 Hz)" : "Studica DIO: Stopped";
+    }
+
+    $("gt-outputs-body").innerHTML = Object.entries(cfg.digital_outputs || {})
+      .map(([k, v]) => {
+        const active = Boolean(v.installed && v.enabled && v.vmx_channel != null);
+        const cur = chans[k]?.state;
+        const res = gpioTestState.outputResults[k];
+        let resHtml = `<span class="badge ${active ? "warn" : "pending"}">${active ? "Not Tested" : "Pending HW"}</span>`;
+        if (res) {
+          const cls = res.status === "PASS" ? "ok" : (res.status === "SKIPPED" ? "pending" : "danger");
+          resHtml = `<span class="badge ${cls}" title="${res.detail || ""}">${res.status}</span>`;
+        }
+        return `<tr>
+          <td><strong>${k}</strong></td>
+          <td>${v.vmx_channel != null ? `Ch ${v.vmx_channel}` : "—"}</td>
+          <td><span class="badge ${cur == null ? "warn" : (cur ? "ok" : "warn")}">${cur == null ? "—" : (cur ? "HIGH" : "LOW")}</span></td>
+          <td>${resHtml}</td>
+        </tr>`;
+      })
+      .join("");
+
+    $("gt-inputs-body").innerHTML = Object.entries(cfg.digital_inputs || {})
+      .map(([k, v]) => {
+        const active = Boolean(v.installed && v.enabled && v.vmx_channel != null);
+        const cur = chans[k]?.state;
+        if (active && cur !== undefined && cur !== null) {
+          if (gpioTestState.inputPrev[k] !== undefined && gpioTestState.inputPrev[k] !== cur) {
+            gpioTestState.inputChanges[k] = (gpioTestState.inputChanges[k] || 0) + 1;
+            gtLog(`INPUT EDGE DETECTED: ${k} (Ch ${v.vmx_channel}) -> ${cur ? "HIGH (1)" : "LOW (0)"} [total transitions: ${gpioTestState.inputChanges[k]}]`);
+          }
+          gpioTestState.inputPrev[k] = cur;
+        }
+        const cnt = gpioTestState.inputChanges[k] || 0;
+        const stBadge = !active
+          ? `<span class="badge pending">Pending HW</span>`
+          : (cnt > 0
+              ? `<span class="badge ok">VERIFIED (${cnt} edges)</span>`
+              : (cur == null ? `<span class="badge warn">No Signal</span>` : `<span class="badge info">Live — Trigger to verify</span>`));
+        return `<tr>
+          <td><strong>${k}</strong></td>
+          <td>${v.vmx_channel != null ? `Ch ${v.vmx_channel}` : (v.bus || "—")}</td>
+          <td><span class="badge ${cur == null ? "warn" : (cur ? "ok" : "danger")}">${cur == null ? "—" : (cur ? "HIGH (1)" : "LOW (0)")}</span></td>
+          <td>${stBadge}</td>
+        </tr>`;
+      })
+      .join("");
+  }
+
+  $("btn-open-gpio-tester").addEventListener("click", async () => {
+    gpioTestState.outputResults = {};
+    gpioTestState.inputPrev = {};
+    gpioTestState.inputChanges = {};
+    gpioTestState.logs = ["[GPIO-TEST] Opened Full VMX GPIO Test Suite. Listening for live /state updates..."];
+    if ($("gt-log")) $("gt-log").textContent = gpioTestState.logs.join("\n");
+    if (!state.gpioConfig) await loadGpioConfig();
+    gpioTestDialog.showModal();
+    renderGpioTestModal(state.gpioConfig, state.lastDioChannels || {}, state.health);
+  });
+
+  $("btn-gt-close").addEventListener("click", () => gpioTestDialog.close());
+
+  $("btn-gt-reset-in").addEventListener("click", () => {
+    gpioTestState.inputPrev = {};
+    gpioTestState.inputChanges = {};
+    gtLog("Input transition counters reset.");
+    renderGpioTestModal(state.gpioConfig, state.lastDioChannels || {}, state.health);
+  });
+
+  $("btn-gt-run-all").addEventListener("click", async () => {
+    gtLog("Starting automated HIGH -> LOW VMX readback verification on all enabled digital outputs...");
+    const { data } = await api("/api/v1/gpio/test-all", { method: "POST" });
+    (data.outputs || []).forEach((r) => {
+      gpioTestState.outputResults[r.name] = r;
+      gtLog(`OUTPUT ${r.name} (Ch ${r.vmx_channel ?? "-"}): ${r.status} — ${r.detail}`);
+    });
+    gtLog(`SUMMARY: ${data.summary || (data.ok ? "ALL PASSED" : "CHECK FAILURES")}`);
+    showToast(data.summary || "GPIO test finished", !data.ok);
+    await loadGpioConfig();
+    renderGpioTestModal(state.gpioConfig, state.lastDioChannels || {}, state.health);
+  });
+
+  async function setAllGpioOutputs(val) {
+    if (!state.gpioConfig) return;
+    const entries = Object.entries(state.gpioConfig.digital_outputs || {}).filter(
+      ([, v]) => v.installed && v.enabled && v.vmx_channel != null
+    );
+    for (const [name] of entries) {
+      const { data } = await api("/api/v1/gpio/output", {
+        method: "POST",
+        body: JSON.stringify({ name, value: val, action: "set" }),
+      });
+      gtLog(`SET ${name} = ${val ? "HIGH (ON)" : "LOW (OFF)"} -> ${data.ok ? "OK" : (data.error || "ERR")}`);
+    }
+    setTimeout(loadGpioConfig, 250);
+  }
+  $("btn-gt-all-on").addEventListener("click", () => setAllGpioOutputs(true));
+  $("btn-gt-all-off").addEventListener("click", () => setAllGpioOutputs(false));
+
+  $("btn-gt-export").addEventListener("click", () => {
+    const lines = [
+      "RDMS Studica WorldSkills — Full VMX GPIO Test Report",
+      `Generated: ${new Date().toISOString()}`,
+      "",
+      "=== OUTPUT RESULTS ===",
+      ...Object.entries(gpioTestState.outputResults).map(([k, r]) => `${k} (Ch ${r.vmx_channel ?? "-"}): ${r.status} — ${r.detail}`),
+      "",
+      "=== INPUT TRANSITIONS DETECTED ===",
+      ...Object.entries(gpioTestState.inputChanges).map(([k, c]) => `${k}: ${c} transitions detected`),
+      "",
+      "=== DIAGNOSTIC LOG ===",
+      ...gpioTestState.logs,
+    ];
+    const blob = new Blob([lines.join("\n") + "\n"], { type: "text/plain" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `rdms_gpio_test_report_${Date.now()}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+
   // ==================== TAB 6: SENSORS & SENSOR POSITIONING ====================
   function attachSensorStreams(active) {
     const rgbImg = $("img-live-rgb");
@@ -1614,12 +1761,16 @@
           updateSafetyBar(msg.health);
           updateDriverBadges(msg.health);
           if (msg.telemetry?.motors && state.activeTab === "motor") renderMotorTable(msg.telemetry.motors);
-          if (msg.telemetry?.dio && state.activeTab === "gpio" && state.gpioConfig) {
+          if (msg.telemetry?.dio && state.gpioConfig) {
             state.lastLiveDio = msg.telemetry.dio;
             state.lastDioChannels = msg.telemetry.dio_channels || {};
-            // Live-update state/reading cells without clobbering user input focus
-            const focused = document.activeElement?.closest("#panel-gpio input");
-            if (!focused) renderGpioTables(state.gpioConfig, state.lastLiveDio, state.lastDioChannels);
+            if (state.activeTab === "gpio") {
+              const focused = document.activeElement?.closest("#panel-gpio input");
+              if (!focused) renderGpioTables(state.gpioConfig, state.lastLiveDio, state.lastDioChannels);
+            }
+            if (gpioTestDialog?.open) {
+              renderGpioTestModal(state.gpioConfig, state.lastDioChannels, msg.health);
+            }
           }
           if (msg.gamepad && state.activeTab === "controller") renderController({ ...state.controller, ...msg.gamepad });
           if (msg.install?.current_job && state.activeTab === "setup") renderInstallJob(msg.install.current_job);

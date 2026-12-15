@@ -704,6 +704,94 @@ def api_gpio_output(req: DIOCmdReq) -> dict[str, Any]:
     return runtime.ros2.set_dio_output(req.name, req.value, action=req.action)
 
 
+@app.post("/api/v1/gpio/test-all")
+def api_gpio_test_all() -> dict[str, Any]:
+    """Run safe automated HIGH -> LOW readback verification on all enabled VMX digital outputs.
+
+    Restores each output's original state at the end. Also returns live snapshot of all inputs.
+    """
+    import time
+
+    hwio = load_yaml(_resolve_user_config("hardware_io.yaml", "robot/configuration/hardware_io.yaml"))
+    runtime.ros2.sync_dio_config(hwio)
+    snap0 = runtime.ros2.get_snapshot()
+
+    outputs_results: list[dict[str, Any]] = []
+    for name, cfg in (hwio.get("digital_outputs") or {}).items():
+        active = bool(cfg.get("installed") and cfg.get("enabled") and cfg.get("vmx_channel") is not None)
+        ch = cfg.get("vmx_channel")
+        if not active:
+            outputs_results.append(
+                {"name": name, "vmx_channel": ch, "status": "SKIPPED", "detail": "Pending HW / Disabled"}
+            )
+            continue
+
+        orig = (snap0.get("dio_channels", {}).get(name) or {}).get("state")
+        r_hi = runtime.ros2.set_dio_output(name, True, action="set")
+        if not r_hi.get("ok"):
+            outputs_results.append(
+                {
+                    "name": name,
+                    "vmx_channel": ch,
+                    "status": "FAIL",
+                    "detail": r_hi.get("error") or "Failed to command HIGH",
+                }
+            )
+            continue
+        time.sleep(0.35)
+        rb_hi = (runtime.ros2.get_snapshot().get("dio_channels", {}).get(name) or {}).get("state")
+
+        r_lo = runtime.ros2.set_dio_output(name, False, action="set")
+        time.sleep(0.35)
+        rb_lo = (runtime.ros2.get_snapshot().get("dio_channels", {}).get(name) or {}).get("state")
+
+        # Restore original state cleanly
+        if orig is not None:
+            runtime.ros2.set_dio_output(name, bool(orig), action="set")
+
+        passed = (rb_hi is True) and (rb_lo is False)
+        outputs_results.append(
+            {
+                "name": name,
+                "vmx_channel": ch,
+                "status": "PASS" if passed else "FAIL",
+                "readback_high": rb_hi,
+                "readback_low": rb_lo,
+                "restored_to": orig,
+                "detail": "Verified HIGH (1) & LOW (0) via VMX /state readback" if passed else f"Readback mismatch (HIGH={rb_hi}, LOW={rb_lo})",
+            }
+        )
+
+    snap_end = runtime.ros2.get_snapshot()
+    inputs_results: list[dict[str, Any]] = []
+    for name, cfg in (hwio.get("digital_inputs") or {}).items():
+        active = bool(cfg.get("installed") and cfg.get("enabled") and cfg.get("vmx_channel") is not None)
+        ch = cfg.get("vmx_channel")
+        if not active:
+            inputs_results.append({"name": name, "vmx_channel": ch, "status": "SKIPPED", "state": None})
+            continue
+        ch_info = snap_end.get("dio_channels", {}).get(name) or {}
+        st = ch_info.get("state")
+        inputs_results.append(
+            {
+                "name": name,
+                "vmx_channel": ch,
+                "status": "LIVE" if st is not None else "NO_SIGNAL",
+                "state": st,
+                "updated_at": ch_info.get("updated_at"),
+            }
+        )
+
+    passed_cnt = sum(1 for r in outputs_results if r["status"] == "PASS")
+    tested_cnt = sum(1 for r in outputs_results if r["status"] in {"PASS", "FAIL"})
+    return {
+        "ok": tested_cnt > 0 and passed_cnt == tested_cnt,
+        "summary": f"Outputs: {passed_cnt}/{tested_cnt} PASSED",
+        "outputs": outputs_results,
+        "inputs": inputs_results,
+    }
+
+
 # --- TAB 6: SENSORS & SENSOR POSITIONING ---
 def _make_placeholder_jpeg(title: str, subtitle: str) -> bytes:
     try:
