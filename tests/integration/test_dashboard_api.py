@@ -57,6 +57,12 @@ class TestDashboardAPIIntegration(unittest.TestCase):
         self.assertTrue(es["estop_engaged"])
         self.assertIn("signal-only", es["safety_notice"].lower())
 
+        # Power reboot/shutdown MUST reject unconfirmed requests (never execute accidentally)
+        p1 = self.client.post("/api/v1/robot/power", json={"action": "reboot", "confirm": False}).json()
+        self.assertFalse(p1["ok"])
+        p2 = self.client.post("/api/v1/robot/power", json={"action": "shutdown", "confirm": False}).json()
+        self.assertFalse(p2["ok"])
+
         # Motor test MUST be blocked while E-Stop engaged (and also without wheels elevated)
         mt1 = self.client.post(
             "/api/v1/motors/test",

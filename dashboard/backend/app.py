@@ -117,6 +117,11 @@ class RobotControlActionReq(BaseModel):
     action: str = Field(..., pattern="^(start-core|stop-core|start-lidar|stop-lidar|start-camera|stop-camera|start-slam|stop-slam|start-nav2|stop-nav2|estop|stop-all|status)$")
 
 
+class RobotPowerReq(BaseModel):
+    action: str = Field(..., pattern="^(reboot|shutdown)$")
+    confirm: bool = False
+
+
 class ClockSyncReq(BaseModel):
     confirm: bool = False
 
@@ -460,6 +465,48 @@ def api_robot_control(req: RobotControlActionReq) -> dict[str, Any]:
         timeout=25.0,
     )
     return {"ok": res.exit_code == 0, "action": req.action, "stdout": res.stdout, "stderr": res.stderr}
+
+
+@app.post("/api/v1/robot/power")
+def api_robot_power(req: RobotPowerReq) -> dict[str, Any]:
+    if not req.confirm:
+        return {
+            "ok": False,
+            "error": f"Explicit operator confirmation required before Raspberry Pi {req.action}.",
+        }
+    ok_ssh, err = _ensure_robot_ssh_connected()
+    if not ok_ssh:
+        return {"ok": False, "error": err}
+
+    # Safety first: halt motors and stop all ROS 2 nodes before power transition
+    runtime.gamepad.set_teleop_enabled(False)
+    client = runtime.get_ssh_client()
+    runtime.ros2.trigger_estop(f"Pre-{req.action} safe halt", ssh_client=client)
+    client.run("bash ~/RDMS_Workspace/app/robot/scripts/rdms_robot_ctl.sh stop-all", timeout=15.0)
+
+    sys_cmd = "reboot" if req.action == "reboot" else "poweroff"
+    res = client.run(
+        f"sudo -n nohup sh -c 'sleep 1 && {sys_cmd}' >/dev/null 2>&1 </dev/null &",
+        timeout=8.0,
+    )
+    if res.exit_code != 0:
+        return {"ok": False, "action": req.action, "error": res.stderr or f"Failed to execute {sys_cmd}."}
+
+    runtime.robot_connected = False
+    runtime.logger.warning(
+        "ROBOT",
+        f"Operator initiated safe Raspberry Pi {req.action} (all motors halted first).",
+        component="power",
+    )
+    return {
+        "ok": True,
+        "action": req.action,
+        "message": (
+            "Raspberry Pi is rebooting safely (wait ~45s then reconnect SSH)."
+            if req.action == "reboot"
+            else "Raspberry Pi is shutting down safely. Wait 15s for green ACT LED to stop blinking before turning off battery power."
+        ),
+    }
 
 
 # --- TAB 3: MOTOR & MECHANICAL CONFIGURATION ---

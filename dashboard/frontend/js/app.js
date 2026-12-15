@@ -496,6 +496,33 @@
     });
   });
 
+  // Tab 2: Safe Raspberry Pi Reboot & Shutdown controls (require explicit confirmation)
+  async function requestRobotPower(action) {
+    const isShutdown = action === "shutdown";
+    const ok = await confirmModal(
+      isShutdown ? "Confirm Safe Shutdown of Raspberry Pi" : "Confirm Safe Reboot of Raspberry Pi",
+      isShutdown
+        ? "All motors and ROS 2 nodes will be stopped first, then the Studica VMX Raspberry Pi will <strong>power off</strong>. Wait ~15 seconds for the green LED to stop blinking before switching off battery power."
+        : "All motors and ROS 2 nodes will be stopped first, then the Studica VMX Raspberry Pi will <strong>reboot</strong>. SSH and ROS 2 will reconnect in ~45 seconds.",
+      null,
+      isShutdown ? "Stop Motors & Shutdown Pi" : "Stop Motors & Reboot Pi",
+      true
+    );
+    if (!ok) return;
+    showToast(`Halting robot and initiating Raspberry Pi ${action}...`);
+    const { data } = await api("/api/v1/robot/power", {
+      method: "POST",
+      body: JSON.stringify({ action, confirm: true }),
+    });
+    showToast(data.message || data.error || `Power ${action} requested`, !data.ok);
+    if ($("status-output")) {
+      $("status-output").textContent = `[ROBOT] power/${action}:\n${data.message || data.error || JSON.stringify(data)}`;
+    }
+    refreshHealth();
+  }
+  if ($("btn-robot-reboot")) $("btn-robot-reboot").addEventListener("click", () => requestRobotPower("reboot"));
+  if ($("btn-robot-shutdown")) $("btn-robot-shutdown").addEventListener("click", () => requestRobotPower("shutdown"));
+
   // ==================== TAB 3: MOTOR & MECHANICAL ====================
   const unitFactor = () => {
     const u = $("sel-mech-unit").value;
