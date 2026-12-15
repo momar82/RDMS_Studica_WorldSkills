@@ -332,11 +332,48 @@
               <div class="field"><label for="inp-chassis-l">Chassis Length (<span class="u-lbl">mm</span>) <button type="button" class="help-icon-btn" data-help="chassis_length" title="Show diagram">?</button></label><input type="number" step="any" id="inp-chassis-l"></div>
               <div class="field"><label for="inp-chassis-w">Chassis Width (<span class="u-lbl">mm</span>) <button type="button" class="help-icon-btn" data-help="chassis_width" title="Show diagram">?</button></label><input type="number" step="any" id="inp-chassis-w"></div>
               <div class="field"><label for="inp-chassis-h">Chassis Height (<span class="u-lbl">mm</span>) <button type="button" class="help-icon-btn" data-help="chassis_height" title="Show diagram">?</button></label><input type="number" step="any" id="inp-chassis-h"></div>
-              <div class="field"><label for="inp-gear-ratio">Gearbox Ratio (:1) <button type="button" class="help-icon-btn" data-help="gear_ratio" title="Show diagram">?</button></label><input type="number" step="any" id="inp-gear-ratio"></div>
+              <div class="field">
+                <label for="sel-motor-gearbox">Studica Motor / Gearbox <button type="button" class="help-icon-btn" data-help="gear_ratio" title="Show gear diagram">?</button></label>
+                <select id="sel-motor-gearbox">
+                  <option value="maverick_60_1_titan">Maverick 12V 60:1 (WorldSkills Standard)</option>
+                  <option value="maverick_61_1_1464">Maverick 12V 61:1 (1464 CPR)</option>
+                  <option value="maverick_50_9_1">Maverick Planetary 50.9:1</option>
+                  <option value="maverick_19_2_1">Maverick Planetary 19.2:1</option>
+                  <option value="maverick_13_7_1">Maverick Planetary 13.7:1</option>
+                  <option value="maverick_3_7_1">Maverick Planetary 3.7:1</option>
+                  <option value="neverest_60_1">NeveRest 60:1 (1680 CPR)</option>
+                  <option value="neverest_40_1">NeveRest 40:1 (1120 CPR)</option>
+                  <option value="neverest_20_1">NeveRest 20:1 (560 CPR)</option>
+                  <option value="custom">Custom Motor Gearbox</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="sel-ext-gear">Studica External Gear / Pulley / Chain <button type="button" class="help-icon-btn" data-help="gear_ratio" title="Show gear diagram">?</button></label>
+                <select id="sel-ext-gear">
+                  <option value="direct_1_1">Direct Drive (1:1 — No External Gears)</option>
+                  <option value="bevel_30_30">30T Bevel Set (#76219-2 • 1:1)</option>
+                  <option value="spur_30_90">Spur Gears 30T &rarr; 90T (#76500/#76501 • 3:1)</option>
+                  <option value="spur_90_30">Spur Gears 90T &rarr; 30T (#76501/#76500 • 1:3)</option>
+                  <option value="gt2_30_60">GT2 Pulleys 30T &rarr; 60T (#76451/#76453 • 2:1)</option>
+                  <option value="gt2_40_60">GT2 Pulleys 40T &rarr; 60T (#76452/#76453 • 1.5:1)</option>
+                  <option value="gt2_40_80">GT2 Pulleys 40T &rarr; 80T (#76452/#76454 • 2:1)</option>
+                  <option value="gt2_30_80">GT2 Pulleys 30T &rarr; 80T (#76451/#76454 • 2.67:1)</option>
+                  <option value="gt2_60_30">GT2 Pulleys 60T &rarr; 30T (#76453/#76451 • 1:2)</option>
+                  <option value="chain_24_48">#25 Chain 24T &rarr; 48T (#76226/#76229 • 2:1)</option>
+                  <option value="chain_24_40">#25 Chain 24T &rarr; 40T (#76226/#76228 • 1.67:1)</option>
+                  <option value="chain_24_32">#25 Chain 24T &rarr; 32T (#76226/#76227 • 1.33:1)</option>
+                  <option value="chain_32_48">#25 Chain 32T &rarr; 48T (#76227/#76229 • 1.5:1)</option>
+                  <option value="custom">Custom Teeth (Manual)</option>
+                </select>
+              </div>
+              <div class="field"><label for="inp-motor-teeth">Motor Gear Teeth <button type="button" class="help-icon-btn" data-help="gear_ratio" title="Show gear diagram">?</button></label><input type="number" min="1" step="1" id="inp-motor-teeth" value="1"></div>
+              <div class="field"><label for="inp-wheel-teeth">Wheel Gear Teeth <button type="button" class="help-icon-btn" data-help="gear_ratio" title="Show gear diagram">?</button></label><input type="number" min="1" step="1" id="inp-wheel-teeth" value="1"></div>
+              <div class="field"><label for="inp-gear-ratio">Internal Gearbox (:1) <button type="button" class="help-icon-btn" data-help="gear_ratio" title="Show diagram">?</button></label><input type="number" step="any" id="inp-gear-ratio"></div>
               <div class="field"><label for="inp-dist-tick">Encoder Dist/Tick (m) <button type="button" class="help-icon-btn" data-help="dist_per_tick" title="Show diagram">?</button></label><input type="number" step="any" id="inp-dist-tick"></div>
               <div class="field"><label for="inp-chain-l">Chain/Belt/Rack Length (<span class="u-lbl">mm</span>) <button type="button" class="help-icon-btn" data-help="chain_length" title="Show diagram">?</button></label><input type="number" step="any" id="inp-chain-l"></div>
             </div>
             <div id="wheel-preset-note" class="muted" style="margin-top:6px;"></div>
+            <div id="gear-preset-note" class="muted" style="margin-top:2px;"></div>
 
             <div style="margin-top:12px;">
               <h3 style="margin-bottom:6px; font-size:13px;">Motor Port Assignment (M0–M3) &amp; Rotation Direction (CW / CCW) <button type="button" class="help-icon-btn" data-help="motor_port_dir" title="Show diagram">?</button></h3>

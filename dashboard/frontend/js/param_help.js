@@ -60,6 +60,88 @@ window.RDMSParamHelp = (() => {
     },
   };
 
+  // Verified official Studica Robotics motor & internal gearbox catalog
+  const STUDICA_MOTOR_GEARBOXES = {
+    maverick_60_1_titan: {
+      name: "Studica Maverick 12V 60:1 (WorldSkills Titan Default)",
+      ratio: 60.0,
+      ticks_per_motor_rev: 459.9292,
+      notes: "Verified WorldSkills Studica Maverick 60:1 calibration on Titan (0.0006830601 m/tick @ 100mm wheel).",
+    },
+    maverick_61_1_1464: {
+      name: "Studica Maverick 12V 61:1 (1464 CPR Full-Quad)",
+      ratio: 61.0,
+      ticks_per_motor_rev: 1464.0,
+      notes: "Full 4x quadrature count specification (1,464 ticks per output shaft revolution).",
+    },
+    maverick_50_9_1: {
+      name: "Studica Maverick Modular Planetary 50.9:1",
+      ratio: 50.9,
+      ticks_per_motor_rev: 1425.2,
+      notes: "Modular planetary gearbox (50.9:1 high torque, ~1,425 ticks/rev).",
+    },
+    maverick_19_2_1: {
+      name: "Studica Maverick Modular Planetary 19.2:1",
+      ratio: 19.2,
+      ticks_per_motor_rev: 537.6,
+      notes: "Modular planetary gearbox (19.2:1 fast drive, ~538 ticks/rev).",
+    },
+    maverick_13_7_1: {
+      name: "Studica Maverick Modular Planetary 13.7:1",
+      ratio: 13.7,
+      ticks_per_motor_rev: 383.6,
+      notes: "Modular planetary gearbox (13.7:1 high speed, ~384 ticks/rev).",
+    },
+    maverick_3_7_1: {
+      name: "Studica Maverick Modular Planetary 3.7:1",
+      ratio: 3.7,
+      ticks_per_motor_rev: 103.6,
+      notes: "Single-stage planetary gearbox (3.7:1, ~104 ticks/rev).",
+    },
+    neverest_60_1: {
+      name: "AndyMark NeveRest 60:1 (1680 ticks/rev)",
+      ratio: 60.0,
+      ticks_per_motor_rev: 1680.0,
+      notes: "28 CPR motor shaft × 60:1 gearbox = 1,680 ticks/output rev.",
+    },
+    neverest_40_1: {
+      name: "AndyMark NeveRest 40:1 (1120 ticks/rev)",
+      ratio: 40.0,
+      ticks_per_motor_rev: 1120.0,
+      notes: "28 CPR motor shaft × 40:1 gearbox = 1,120 ticks/output rev.",
+    },
+    neverest_20_1: {
+      name: "AndyMark NeveRest 20:1 (560 ticks/rev)",
+      ratio: 20.0,
+      ticks_per_motor_rev: 560.0,
+      notes: "28 CPR motor shaft × 20:1 gearbox = 560 ticks/output rev.",
+    },
+    custom: {
+      name: "Custom Motor / Gearbox (Manual)",
+      ratio: null,
+      ticks_per_motor_rev: null,
+      notes: "Enter your own gearbox ratio and encoder dist/tick manually.",
+    },
+  };
+
+  // Verified official Studica Robotics external gear / GT2 pulley / #25 chain sprocket pairs
+  const STUDICA_EXTERNAL_GEARS = {
+    direct_1_1: { name: "Direct Drive (1:1 — Wheel Mounted on Motor Shaft)", motor_t: 1, wheel_t: 1, sku: "Direct" },
+    bevel_30_30: { name: "Studica 30T Bevel Gear Set (SKU #76219-2 • 1:1)", motor_t: 30, wheel_t: 30, sku: "76219-2" },
+    spur_30_90: { name: "Studica Spur Gears 30T → 90T (#76500 → #76501 • 3:1 Torque)", motor_t: 30, wheel_t: 90, sku: "76500/76501" },
+    spur_90_30: { name: "Studica Spur Gears 90T → 30T (#76501 → #76500 • 1:3 Speed)", motor_t: 90, wheel_t: 30, sku: "76501/76500" },
+    gt2_30_60: { name: "Studica GT2 Pulleys 30T → 60T (#76451 → #76453 • 2:1 Torque)", motor_t: 30, wheel_t: 60, sku: "76451/76453" },
+    gt2_40_60: { name: "Studica GT2 Pulleys 40T → 60T (#76452 → #76453 • 1.5:1)", motor_t: 40, wheel_t: 60, sku: "76452/76453" },
+    gt2_40_80: { name: "Studica GT2 Pulleys 40T → 80T (#76452 → #76454 • 2:1 Torque)", motor_t: 40, wheel_t: 80, sku: "76452/76454" },
+    gt2_30_80: { name: "Studica GT2 Pulleys 30T → 80T (#76451 → #76454 • 2.67:1)", motor_t: 30, wheel_t: 80, sku: "76451/76454" },
+    gt2_60_30: { name: "Studica GT2 Pulleys 60T → 30T (#76453 → #76451 • 1:2 Speed)", motor_t: 60, wheel_t: 30, sku: "76453/76451" },
+    chain_24_48: { name: "Studica #25 Sprockets 24T → 48T (#76226 → #76229 • 2:1 Torque)", motor_t: 24, wheel_t: 48, sku: "76226/76229" },
+    chain_24_40: { name: "Studica #25 Sprockets 24T → 40T (#76226 → #76228 • 1.67:1)", motor_t: 24, wheel_t: 40, sku: "76226/76228" },
+    chain_24_32: { name: "Studica #25 Sprockets 24T → 32T (#76226 → #76227 • 1.33:1)", motor_t: 24, wheel_t: 32, sku: "76226/76227" },
+    chain_32_48: { name: "Studica #25 Sprockets 32T → 48T (#76227 → #76229 • 1.5:1)", motor_t: 32, wheel_t: 48, sku: "76227/76229" },
+    custom: { name: "Custom External Gear / Sprocket Teeth (Manual)", motor_t: null, wheel_t: null, sku: "Custom" },
+  };
+
   function svgWrap(inner) {
     return `<svg viewBox="0 0 520 245" width="100%" style="background:#0a1220;border:1px solid #2a3a52;border-radius:10px;display:block;">
       <defs>
@@ -250,16 +332,20 @@ window.RDMSParamHelp = (() => {
         <text x="72" y="226" fill="#94a3b8" font-family="monospace" font-size="11">Side View — Floor to top of LiDAR / tallest mount</text>`),
     },
     gear_ratio: {
-      title: "Motor Gearbox Ratio (:1)",
-      summary: "Number of internal motor shaft revolutions per 1 full wheel output revolution.",
-      measure: "Check your Studica motor label: Studica Maverick 12V standard robot drive motor is 60:1 (NeveRest / Maverick variants may be 40:1 or 20:1).",
-      impact: "Informational reference for drivetrain torque/speed calculations and encoder tick verification.",
+      title: "Studica Motor Gearbox & External Gear / Pulley / Sprocket Ratio",
+      summary: "Combines the motor's internal planetary gearbox (e.g. Maverick 60:1) with any external Studica spur gear, GT2 belt pulley, or #25 chain sprocket stage.",
+      measure: "Pick your motor gearbox (Maverick 60:1 / 50.9:1 / 19.2:1 / 13.7:1 / NeveRest 20:1–60:1) and external Studica gear pair (1:1 Direct, 30T→60T GT2, 30T→90T Spur, 24T→48T #25 Chain). External Ratio = Wheel Teeth ÷ Motor Teeth.",
+      impact: "Automatically computes Total Ratio and Encoder Dist/Tick = (π × D) ÷ (Motor_Ticks × External_Ratio) so odometry & SLAM stay exact!",
       svg: svgWrap(`
-        <circle cx="160" cy="122" r="28" fill="#1e293b" stroke="#38bdf8" stroke-width="4"/>
-        <circle cx="290" cy="122" r="64" fill="#1e293b" stroke="#22c55e" stroke-width="5"/>
-        <text x="160" y="126" text-anchor="middle" fill="#fff" font-family="monospace" font-size="12" font-weight="bold">Motor</text>
-        <text x="290" y="126" text-anchor="middle" fill="#86efac" font-family="monospace" font-size="13" font-weight="bold">Wheel Shaft</text>
-        <text x="260" y="218" text-anchor="middle" fill="#fb923c" font-family="monospace" font-size="13" font-weight="bold">60 motor turns = 1 wheel turn (Studica Maverick 60:1)</text>`),
+        <circle cx="150" cy="112" r="32" fill="#1e293b" stroke="#38bdf8" stroke-width="5"/>
+        <circle cx="315" cy="112" r="64" fill="#1e293b" stroke="#22c55e" stroke-width="6"/>
+        <line x1="150" y1="80" x2="315" y2="48" stroke="#f97316" stroke-width="3" stroke-dasharray="7,4"/>
+        <line x1="150" y1="144" x2="315" y2="176" stroke="#f97316" stroke-width="3" stroke-dasharray="7,4"/>
+        <text x="150" y="109" text-anchor="middle" fill="#fff" font-family="monospace" font-size="11" font-weight="bold">Motor</text>
+        <text x="150" y="125" text-anchor="middle" fill="#7dd3fc" font-family="monospace" font-size="11">N_motor T</text>
+        <text x="315" y="109" text-anchor="middle" fill="#86efac" font-family="monospace" font-size="12" font-weight="bold">Wheel Gear</text>
+        <text x="315" y="127" text-anchor="middle" fill="#4ade80" font-family="monospace" font-size="12">N_wheel T</text>
+        <text x="260" y="218" text-anchor="middle" fill="#fbbf24" font-family="monospace" font-size="12" font-weight="bold">External Ratio = N_wheel ÷ N_motor  (e.g. 60T ÷ 30T = 2.0:1)</text>`),
     },
     dist_per_tick: {
       title: "Encoder Distance Per Tick (m/tick)",
@@ -352,5 +438,5 @@ window.RDMSParamHelp = (() => {
     dlg.showModal();
   }
 
-  return { STUDICA_WHEELS, HELP_DOCS, openHelpModal };
+  return { STUDICA_WHEELS, STUDICA_MOTOR_GEARBOXES, STUDICA_EXTERNAL_GEARS, HELP_DOCS, openHelpModal };
 })();

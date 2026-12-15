@@ -536,6 +536,27 @@
     $("inp-chassis-w").value = ((m.chassis?.width_m || 0.28) * f).toFixed(3).replace(/\.?0+$/, "");
     $("inp-chassis-h").value = ((m.chassis?.height_m || 0.24) * f).toFixed(3).replace(/\.?0+$/, "");
     $("inp-gear-ratio").value = m.drivetrain?.internal_gearbox_ratio ?? 60;
+    if ($("inp-motor-teeth")) $("inp-motor-teeth").value = m.drivetrain?.motor_gear_teeth ?? 1;
+    if ($("inp-wheel-teeth")) $("inp-wheel-teeth").value = m.drivetrain?.wheel_gear_teeth ?? 1;
+    if ($("sel-motor-gearbox")) {
+      const gbMap = window.RDMSParamHelp?.STUDICA_MOTOR_GEARBOXES || {};
+      const gbKey = m.drivetrain?.motor_gearbox_preset || "maverick_60_1_titan";
+      $("sel-motor-gearbox").value = gbMap[gbKey] ? gbKey : "custom";
+    }
+    if ($("sel-ext-gear")) {
+      const egMap = window.RDMSParamHelp?.STUDICA_EXTERNAL_GEARS || {};
+      const egKey = m.drivetrain?.external_gear_preset || "direct_1_1";
+      $("sel-ext-gear").value = egMap[egKey] ? egKey : "custom";
+    }
+    if ($("gear-preset-note")) {
+      const mt = Number(m.drivetrain?.motor_gear_teeth || 1);
+      const wt2 = Number(m.drivetrain?.wheel_gear_teeth || 1);
+      const extR = wt2 / Math.max(1, mt);
+      const intR = Number(m.drivetrain?.internal_gearbox_ratio || 60);
+      const totR = intR * extR;
+      const effTicks = Number(m.drivetrain?.encoder?.ticks_per_wheel_rev || 460);
+      $("gear-preset-note").textContent = `Drivetrain Ratio: ${totR.toFixed(1)}:1 (Internal ${intR}:1 × External ${wt2}T/${mt}T = ${extR.toFixed(2)}×) • Effective Ticks/Wheel Rev: ${Math.round(effTicks)}`;
+    }
     $("inp-dist-tick").value = m.drivetrain?.encoder?.dist_per_tick_m ?? 0.0006830601;
     $("inp-chain-l").value = ((m.drivetrain?.chain_length_m || 0) * f).toFixed(3).replace(/\.?0+$/, "");
 
@@ -658,6 +679,11 @@
     m.chassis.width_m = Number($("inp-chassis-w").value) / f;
     m.chassis.height_m = Number($("inp-chassis-h").value) / f;
     m.drivetrain.internal_gearbox_ratio = Number($("inp-gear-ratio").value) || 60;
+    if ($("inp-motor-teeth")) m.drivetrain.motor_gear_teeth = Math.max(1, Number($("inp-motor-teeth").value) || 1);
+    if ($("inp-wheel-teeth")) m.drivetrain.wheel_gear_teeth = Math.max(1, Number($("inp-wheel-teeth").value) || 1);
+    m.drivetrain.external_gear_ratio = Number((m.drivetrain.wheel_gear_teeth / Math.max(1, m.drivetrain.motor_gear_teeth)).toFixed(4));
+    if ($("sel-motor-gearbox")) m.drivetrain.motor_gearbox_preset = $("sel-motor-gearbox").value;
+    if ($("sel-ext-gear")) m.drivetrain.external_gear_preset = $("sel-ext-gear").value;
     m.drivetrain.encoder.dist_per_tick_m = Number($("inp-dist-tick").value) || 0.0006830601;
     m.drivetrain.chain_length_m = Number($("inp-chain-l").value) / f;
 
@@ -697,6 +723,22 @@
     populateMechanicalForm();
   });
 
+  function recalculateDrivetrainEncoder() {
+    if (!state.mechanical) return;
+    const d_m = Number(state.mechanical.drivetrain?.wheel_diameter_m || 0.10);
+    const gbKey = $("sel-motor-gearbox")?.value || state.mechanical.drivetrain?.motor_gearbox_preset || "maverick_60_1_titan";
+    const gbPreset = window.RDMSParamHelp?.STUDICA_MOTOR_GEARBOXES?.[gbKey];
+    const motorTicks = gbPreset?.ticks_per_motor_rev || Number(state.mechanical.drivetrain?.encoder?.motor_ticks_per_rev || 459.9292);
+    const mt = Math.max(1, Number(state.mechanical.drivetrain?.motor_gear_teeth || 1));
+    const wt = Math.max(1, Number(state.mechanical.drivetrain?.wheel_gear_teeth || 1));
+    const extRatio = wt / mt;
+    const effTicks = motorTicks * extRatio;
+    state.mechanical.drivetrain.external_gear_ratio = Number(extRatio.toFixed(4));
+    state.mechanical.drivetrain.encoder.motor_ticks_per_rev = motorTicks;
+    state.mechanical.drivetrain.encoder.ticks_per_wheel_rev = Number(effTicks.toFixed(2));
+    state.mechanical.drivetrain.encoder.dist_per_tick_m = Number(((Math.PI * d_m) / effTicks).toFixed(10));
+  }
+
   if ($("sel-wheel-preset")) {
     $("sel-wheel-preset").addEventListener("change", () => {
       if (!state.mechanical) return;
@@ -710,9 +752,7 @@
         state.mechanical.drivetrain.wheel_radius_m = d_m / 2.0;
         state.mechanical.drivetrain.wheel_width_m = w_m;
         state.mechanical.chassis.base_footprint_z_offset_m = -(d_m / 2.0);
-        const baseTicks = Number(state.mechanical.drivetrain?.encoder?.ticks_per_wheel_rev || 459.93);
-        const ticksEff = Math.abs(baseTicks - 460) < 2 ? 459.9292 : baseTicks;
-        state.mechanical.drivetrain.encoder.dist_per_tick_m = Number(((Math.PI * d_m) / ticksEff).toFixed(10));
+        recalculateDrivetrainEncoder();
         populateMechanicalForm();
         showToast(`Applied ${preset.name}: D=${preset.diameter_mm}mm, W=${preset.width_mm}mm, dist/tick=${state.mechanical.drivetrain.encoder.dist_per_tick_m} m`);
       } else {
@@ -721,11 +761,56 @@
     });
   }
 
-  ["inp-wheel-dia","inp-wheel-width","inp-track-w","inp-wheelbase","inp-omni-r","inp-chassis-l","inp-chassis-w","inp-chassis-h","inp-gear-ratio","inp-dist-tick","inp-chain-l"].forEach((id) => {
+  if ($("sel-motor-gearbox")) {
+    $("sel-motor-gearbox").addEventListener("change", () => {
+      if (!state.mechanical) return;
+      const key = $("sel-motor-gearbox").value;
+      const preset = window.RDMSParamHelp?.STUDICA_MOTOR_GEARBOXES?.[key];
+      state.mechanical.drivetrain.motor_gearbox_preset = key;
+      if (preset && preset.ratio != null) {
+        state.mechanical.drivetrain.internal_gearbox_ratio = preset.ratio;
+        recalculateDrivetrainEncoder();
+        populateMechanicalForm();
+        showToast(`Applied ${preset.name} (${preset.ratio}:1) -> dist/tick = ${state.mechanical.drivetrain.encoder.dist_per_tick_m} m`);
+      } else {
+        populateMechanicalForm();
+      }
+    });
+  }
+
+  if ($("sel-ext-gear")) {
+    $("sel-ext-gear").addEventListener("change", () => {
+      if (!state.mechanical) return;
+      const key = $("sel-ext-gear").value;
+      const preset = window.RDMSParamHelp?.STUDICA_EXTERNAL_GEARS?.[key];
+      state.mechanical.drivetrain.external_gear_preset = key;
+      if (preset && preset.motor_t != null) {
+        state.mechanical.drivetrain.motor_gear_teeth = preset.motor_t;
+        state.mechanical.drivetrain.wheel_gear_teeth = preset.wheel_t;
+        recalculateDrivetrainEncoder();
+        populateMechanicalForm();
+        showToast(`Applied ${preset.name} -> dist/tick = ${state.mechanical.drivetrain.encoder.dist_per_tick_m} m`);
+      } else {
+        populateMechanicalForm();
+      }
+    });
+  }
+
+  ["inp-wheel-dia","inp-wheel-width","inp-track-w","inp-wheelbase","inp-omni-r","inp-chassis-l","inp-chassis-w","inp-chassis-h","inp-gear-ratio","inp-motor-teeth","inp-wheel-teeth","inp-dist-tick","inp-chain-l"].forEach((id) => {
     if ($(id)) {
       $(id).addEventListener("input", () => {
         if ((id === "inp-wheel-dia" || id === "inp-wheel-width") && $("sel-wheel-preset")) {
           $("sel-wheel-preset").value = "custom";
+        }
+        if (id === "inp-gear-ratio" && $("sel-motor-gearbox")) {
+          $("sel-motor-gearbox").value = "custom";
+        }
+        if ((id === "inp-motor-teeth" || id === "inp-wheel-teeth") && $("sel-ext-gear")) {
+          $("sel-ext-gear").value = "custom";
+          syncFormToMechanical();
+          recalculateDrivetrainEncoder();
+          $("inp-dist-tick").value = state.mechanical.drivetrain.encoder.dist_per_tick_m;
+          return;
         }
         syncFormToMechanical();
       });
