@@ -1,43 +1,53 @@
 # RDMS — Studica WorldSkills AMR Platform
 
-**Robotics Deployment, Management & Control System (`RDMS_Studica_WorldSkills`)**  
-A modular, offline-capable robotics deployment, configuration, diagnostics, SLAM, and VSLAM platform built specifically for the **Studica WorldSkills Autonomous Mobile Robot (VMX-pi + Titan + ROS 2 Humble)**.
+**Robotics Deployment, Management & Control System (`RDMS_Studica_WorldSkills`) — v0.1.0**  
+A complete, offline-first robotics deployment, configuration, diagnostics, 2D SLAM, and offloaded 3D VSLAM platform for the **Studica WorldSkills Autonomous Mobile Robot (VMX-pi + Titan + ROS 2 Humble)**.
 
 ---
 
-## Platform Overview
+## Quick Install (Student Ubuntu 22.04 Laptop)
 
-RDMS coordinates three machines cleanly:
-1. **MacBook (Master Development Host):** Master Git repository, source development, documentation, online (`RDMS_Online.zip`) and offline (`RDMS_Offline.zip`) release generation, and Git sync to the student laptop.
-2. **Student Ubuntu Laptop (`x86_64`, Ubuntu 22.04, ROS 2 Humble):** Runs the offline-first RDMS Dashboard, stores installers, deploys packages to the robot over SSH without requiring robot internet access, handles USB/wireless RC controller input, and runs heavy 3D VSLAM (RTAB-Map) offloaded from the robot.
-3. **Studica WorldSkills AMR (`vmx`, Raspberry Pi 4B + VMX-pi, `aarch64`, Ubuntu 22.04 RT, ROS 2 Humble):** Runs the preserved official Studica `studica_control` HAL, YDLidar 2D scanner, Orbbec Gemini E 3D camera, RDMS kinematics/odometry/safety overlay (`~/RDMS_Workspace/`), 2D SLAM Toolbox, and Nav2.
+- **Option 1 — Ubuntu `.deb` Package (Recommended, 100% Offline-Capable):**
+  ```bash
+  sudo apt install ./release/rdms-studica-dashboard_0.1.0_amd64.deb
+  ```
+- **Option 2 — Offline `.zip` Bundle (Zero Internet on Laptop & Robot):**
+  ```bash
+  unzip release/RDMS_Offline.zip -d ~/rdms_install
+  bash ~/rdms_install/installers/common/deploy_student_laptop.sh --mode offline --workspace-action preserve --deploy-robot
+  ```
+- **Option 3 — Online `.zip` Bundle:**
+  ```bash
+  unzip release/RDMS_Online.zip -d ~/rdms_install
+  bash ~/rdms_install/installers/common/deploy_student_laptop.sh --mode online --workspace-action preserve --deploy-robot
+  ```
 
-## Architectural Guarantees
+Setup automatically creates **two Ubuntu Desktop shortcuts**:
+1. **`RDMS Studica AMR Dashboard`** — launches the offline-first 9-tab dashboard.
+2. **`RDMS Workspace Folder`** — opens `~/RDMS_Workspace/` (user YAML configs, saved maps, generated ROS 2 configs, logs).
 
-- **Zero Destruction of Official Studica Software:** Preserves the VMX Ubuntu 22.04 PREEMPT_RT image, VMX HAL (`/usr/local/lib/vmxpi/`), and built `~/studica_ws` (`be11123`), `~/ydlidar_ros2_ws`, and `~/orbbec_ws` workspaces. All RDMS configs and nodes deploy into an isolated overlay (`~/RDMS_Workspace/`).
-- **Strict Separation of Mechanical Geometry vs. Sensor Extrinsics:** `robot/configuration/mechanical.yaml` defines drive kinematics and chassis geometry; `robot/configuration/sensors.yaml` defines REP-103 sensor mounting transforms (`base_link -> laser_frame / camera_link / imu_link`).
-- **Offline-First & Disconnected Usability:** The dashboard operates with zero internet access and remains useful even when the robot is disconnected (editing geometry, controller mappings, reviewing saved maps, and building deployment packages).
-- **Honest Operational Safety:** VMX DIO Channel 8 is a **signal-only E-Stop** (it does not physically cut 12V battery power to Titan). RDMS enforces an automatic robot-side software safety interlock (Channel 8 trigger or comms timeout immediately disables Titan and zeroes `/cmd_vel`) and clearly distinguishes this from a certified hardware power cutoff.
+---
 
-## Repository Layout
+## Documentation & Tutorials
 
-| Directory | Purpose |
+| Guide | Purpose |
 | :--- | :--- |
-| `application/` | Core backend services, network/controller config schemas, logging, security/keyring |
-| `dashboard/` | Offline-first local web dashboard (FastAPI backend + modular SPA frontend + themes) |
-| `robot/` | Versioned robot YAML configs, ROS 2 overlay nodes, launch files, safety interlocks |
-| `dependencies/` | Architecture-split manifests (`laptop/` `x86_64` vs `robot/` `aarch64`) |
-| `installers/` | Online (`RDMS_Online.zip`) & Offline (`RDMS_Offline.zip`) installer scripts & builders |
-| `deployment/` | SSH, SFTP transfer, mDNS/ARP/scoped discovery, verification, workspace backup/rollback |
-| `docs/` | Technical architecture, hardware baseline, networking, deployment, SLAM/VSLAM guides |
-| `tests/` | Unit, integration, networking, and hardware verification suites |
+| [INSTALLATION_GUIDE.md](INSTALLATION_GUIDE.md) | Complete step-by-step setup tutorial (`.deb`, `.zip`, fresh laptop prerequisites, desktop shortcuts) |
+| [OFFLINE_INSTALLATION_GUIDE.md](OFFLINE_INSTALLATION_GUIDE.md) | Air-gapped `x86_64` + `aarch64` installation, SHA-256 verification & Workspace Guard |
+| [ROBOT_DEPLOYMENT_GUIDE.md](ROBOT_DEPLOYMENT_GUIDE.md) | Tab 1 **Robot Clean & Fresh Setup Wizard**, CLI SSH transfer, `rdms_robot_ctl.sh` |
+| [DASHBOARD_USER_GUIDE.md](DASHBOARD_USER_GUIDE.md) | Complete 9-tab visual tutorial with **12 labeled screenshots** & **10 HD MP4 demo videos** |
+| [NETWORK_CONFIGURATION.md](NETWORK_CONFIGURATION.md) | Development Ethernet vs. Competition `vmx-1234` Hotspot, CycloneDDS & MacBook Git sync |
+| [HARDWARE_CONFIGURATION.md](HARDWARE_CONFIGURATION.md) | Separated `mechanical.yaml` vs. `sensors.yaml` vs. `hardware_io.yaml` & Ch 8 E-Stop safety |
+| [SLAM_GUIDE.md](SLAM_GUIDE.md) | 2D `slam_toolbox` mapping, map saving/loading, AMCL localization & Nav2 |
+| [VSLAM_GUIDE.md](VSLAM_GUIDE.md) | Orbbec Gemini E + Student Laptop offloaded RTAB-Map 3D VSLAM |
+| [TROUBLESHOOTING.md](TROUBLESHOOTING.md) | Verified solutions for clock drift, CycloneDDS, NumPy/cv_bridge ABI, `input` group & more |
+| [TEST_REPORT.md](TEST_REPORT.md) | Full automated, live target, UI video & pending supervised hardware test results |
+| [DISCOVERY_REPORT.md](DISCOVERY_REPORT.md) | Complete Phase 1 read-only hardware/software discovery & `~/Documents/` inventory |
+| [CHANGELOG.md](CHANGELOG.md) | Release history |
 
-## Documentation Index
+---
 
-- [Phase 1 Discovery Report](DISCOVERY_REPORT.md)
-- [System & Software Architecture](docs/software/ARCHITECTURE.md)
-- [Hardware Baseline & Safety](docs/hardware/HARDWARE_BASELINE.md)
-- [Deployment & Installer Architecture](docs/installation/DEPLOYMENT_ARCHITECTURE.md)
-- [Network & CycloneDDS Architecture](docs/networking/NETWORK_ARCHITECTURE.md)
-- [Dashboard Architecture](docs/dashboard/ARCHITECTURE.md)
-- [Changelog](CHANGELOG.md)
+## Media & Test Evidence
+- **Labeled HD Screenshots (12):** `docs/media/screenshots/`
+- **Tab-by-Tab HD MP4 Demo Videos (9 + Combined Walkthrough):** `docs/media/videos/rdms_full_9tab_walkthrough.mp4`
+- **Architecture Specifications:** `docs/{software,hardware,installation,networking,dashboard}/`

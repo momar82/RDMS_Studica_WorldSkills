@@ -20,12 +20,23 @@ INCLUDE_DIRS = [
     "installers",
     "deployment",
     "docs",
+    "tests",
     "LICENSES",
 ]
 INCLUDE_FILES = [
     "README.md",
     "CHANGELOG.md",
     "DISCOVERY_REPORT.md",
+    "INSTALLATION_GUIDE.md",
+    "OFFLINE_INSTALLATION_GUIDE.md",
+    "ROBOT_DEPLOYMENT_GUIDE.md",
+    "DASHBOARD_USER_GUIDE.md",
+    "NETWORK_CONFIGURATION.md",
+    "HARDWARE_CONFIGURATION.md",
+    "SLAM_GUIDE.md",
+    "VSLAM_GUIDE.md",
+    "TROUBLESHOOTING.md",
+    "TEST_REPORT.md",
     "VERSION",
     ".gitignore",
 ]
@@ -106,6 +117,10 @@ def build_online_release() -> dict[str, object]:
     shutil.copy2(
         PROJECT_ROOT / "installers/common/install_rdms.sh",
         staging / "installers/common/install_rdms.sh",
+    )
+    shutil.copy2(
+        PROJECT_ROOT / "installers/common/deploy_student_laptop.sh",
+        staging / "installers/common/deploy_student_laptop.sh",
     )
 
     dep_manifest = {

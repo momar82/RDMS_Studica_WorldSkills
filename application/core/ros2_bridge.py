@@ -1,0 +1,499 @@
+"""Native ROS 2 Humble bridge + CLI introspection with graceful Offline Mode degradation."""
+from __future__ import annotations
+
+import base64
+import math
+import os
+import subprocess
+import threading
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Optional
+
+from deployment.ssh.ssh_client import RobotSSHClient
+
+try:
+    import rclpy
+    from geometry_msgs.msg import PoseStamped, Twist
+    from nav_msgs.msg import OccupancyGrid, Odometry
+    from rclpy.node import Node
+    from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
+    from sensor_msgs.msg import BatteryState, Imu, LaserScan
+    from std_msgs.msg import Bool, Float64
+
+    ROS2_NATIVE_AVAILABLE = True
+except Exception:
+    ROS2_NATIVE_AVAILABLE = False
+
+try:
+    from studica_control.srv import SetData
+
+    SETDATA_AVAILABLE = True
+except Exception:
+    SETDATA_AVAILABLE = False
+
+
+class ROS2Bridge:
+    """Bridges live ROS 2 Humble topics/services to the FastAPI dashboard backend.
+
+    Degrades gracefully when ROS 2 is unavailable or the robot is disconnected.
+    """
+
+    def __init__(self, workspace_dir: Path) -> None:
+        self.workspace_dir = Path(workspace_dir)
+        self.maps_dir = self.workspace_dir / "maps"
+        self.maps_dir.mkdir(parents=True, exist_ok=True)
+
+        self._lock = threading.Lock()
+        self._running = False
+        self._node = None
+        self._thread: Optional[threading.Thread] = None
+        self._vslam_proc: Optional[subprocess.Popen[str]] = None
+
+        self.software_estop_engaged = False
+        self.errors: list[dict[str, Any]] = []
+        self.telemetry: dict[str, Any] = {
+            "ros2_native_available": ROS2_NATIVE_AVAILABLE,
+            "ros2_running": False,
+            "battery": {"voltage": None, "percentage": None, "present": False, "updated_at": None},
+            "imu": {"roll_deg": None, "pitch_deg": None, "yaw_deg": None, "updated_at": None},
+            "odom": {"x": 0.0, "y": 0.0, "yaw_deg": 0.0, "vx": 0.0, "wz": 0.0, "updated_at": None},
+            "dio": {
+                "estop_signal_normal": None,  # True=normal, False=Ch 8 triggered
+                "estop_latched": False,
+                "push_button_pressed": None,
+                "red_led": None,
+                "green_led": None,
+            },
+            "motors": {
+                f"m_{i}": {"encoder": None, "rpm": None, "last_cmd": 0.0} for i in range(4)
+            },
+            "lidar": {"available": False, "points_count": 0, "min_range": None, "scan_points": [], "updated_at": None},
+            "map": {"available": False, "width": 0, "height": 0, "resolution": 0.05, "origin": [0.0, 0.0], "cells_b64": None, "updated_at": None},
+            "vslam_laptop_running": False,
+        }
+
+    def record_error(self, component: str, message: str) -> None:
+        with self._lock:
+            self.errors.append(
+                {
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                    "component": component,
+                    "message": message,
+                    "active": True,
+                }
+            )
+            self.errors = self.errors[-50:]
+
+    def clear_component_errors(self, component: str) -> None:
+        with self._lock:
+            for e in self.errors:
+                if e["component"] == component:
+                    e["active"] = False
+
+    def start(self) -> None:
+        if self._running or not ROS2_NATIVE_AVAILABLE:
+            return
+        self._running = True
+        self._thread = threading.Thread(target=self._spin_ros, daemon=True, name="rdms-ros2-bridge")
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._running = False
+        self.stop_vslam_laptop()
+        if self._node is not None:
+            try:
+                self._node.destroy_node()
+            except Exception:
+                pass
+            self._node = None
+
+    def _spin_ros(self) -> None:
+        try:
+            if not rclpy.ok():
+                rclpy.init(args=None)
+            node = rclpy.create_node("rdms_dashboard_bridge")
+            self._node = node
+
+            sensor_qos = QoSProfile(depth=5, reliability=ReliabilityPolicy.BEST_EFFORT)
+            map_qos = QoSProfile(
+                depth=1,
+                reliability=ReliabilityPolicy.RELIABLE,
+                durability=DurabilityPolicy.TRANSIENT_LOCAL,
+            )
+
+            # Publishers
+            self._pub_cmd_vel = node.create_publisher(Twist, "/cmd_vel", 10)
+            self._pub_sw_estop = node.create_publisher(Bool, "/rdms/software_estop", 10)
+            self._pub_estop_reset = node.create_publisher(Bool, "/rdms/estop_reset", 10)
+            self._pub_red_led = node.create_publisher(Bool, "/red_led/cmd", 10)
+            self._pub_green_led = node.create_publisher(Bool, "/green_led/cmd", 10)
+            self._pub_goal = node.create_publisher(PoseStamped, "/goal_pose", 10)
+            self._pub_motors = [node.create_publisher(Float64, f"/titan0/m_{i}/cmd", 10) for i in range(4)]
+            self._cli_titan = node.create_client(SetData, "/titan0/titan_cmd") if SETDATA_AVAILABLE else None
+
+            # Subscribers
+            node.create_subscription(BatteryState, "/battery_state", self._on_battery, 10)
+            node.create_subscription(Imu, "/imu", self._on_imu, sensor_qos)
+            node.create_subscription(Odometry, "/odom", self._on_odom, 10)
+            node.create_subscription(LaserScan, "/scan", self._on_scan, sensor_qos)
+            node.create_subscription(OccupancyGrid, "/map", self._on_map, map_qos)
+            node.create_subscription(Bool, "/estop/state", self._on_estop_state, 10)
+            node.create_subscription(Bool, "/rdms/estop_latched", self._on_estop_latched, 10)
+            node.create_subscription(Bool, "/push_button/state", self._on_push_btn, 10)
+            node.create_subscription(Bool, "/red_led/state", self._on_red_led, 10)
+            node.create_subscription(Bool, "/green_led/state", self._on_green_led, 10)
+            for i in range(4):
+                node.create_subscription(Float64, f"/titan0/m_{i}/encoder", lambda m, idx=i: self._on_enc(idx, m), 10)
+                node.create_subscription(Float64, f"/titan0/m_{i}/rpm", lambda m, idx=i: self._on_rpm(idx, m), 10)
+
+            with self._lock:
+                self.telemetry["ros2_running"] = True
+
+            while self._running and rclpy.ok():
+                rclpy.spin_once(node, timeout_sec=0.1)
+        except Exception as exc:
+            self.record_error("ros2_bridge", f"ROS 2 native bridge error: {exc}")
+            with self._lock:
+                self.telemetry["ros2_running"] = False
+
+    def _on_battery(self, msg: Any) -> None:
+        with self._lock:
+            self.telemetry["battery"] = {
+                "voltage": round(float(msg.voltage), 2) if not math.isnan(msg.voltage) else None,
+                "percentage": round(float(msg.percentage) * 100.0, 1) if not math.isnan(msg.percentage) else None,
+                "present": bool(msg.present),
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            }
+
+    def _on_imu(self, msg: Any) -> None:
+        q = msg.orientation
+        sinr = 2.0 * (q.w * q.x + q.y * q.z)
+        cosr = 1.0 - 2.0 * (q.x * q.x + q.y * q.y)
+        roll = math.degrees(math.atan2(sinr, cosr))
+        sinp = max(-1.0, min(1.0, 2.0 * (q.w * q.y - q.z * q.x)))
+        pitch = math.degrees(math.asin(sinp))
+        siny = 2.0 * (q.w * q.z + q.x * q.y)
+        cosy = 1.0 - 2.0 * (q.y * q.y + q.z * q.z)
+        yaw = math.degrees(math.atan2(siny, cosy))
+        with self._lock:
+            self.telemetry["imu"] = {
+                "roll_deg": round(roll, 2),
+                "pitch_deg": round(pitch, 2),
+                "yaw_deg": round(yaw, 2),
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            }
+
+    def _on_odom(self, msg: Any) -> None:
+        q = msg.pose.pose.orientation
+        yaw = math.degrees(math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z)))
+        with self._lock:
+            self.telemetry["odom"] = {
+                "x": round(float(msg.pose.pose.position.x), 3),
+                "y": round(float(msg.pose.pose.position.y), 3),
+                "yaw_deg": round(yaw, 1),
+                "vx": round(float(msg.twist.twist.linear.x), 3),
+                "wz": round(float(msg.twist.twist.angular.z), 3),
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            }
+
+    def _on_scan(self, msg: Any) -> None:
+        pts: list[list[float]] = []
+        min_r = 999.0
+        step = max(1, len(msg.ranges) // 180)
+        for idx in range(0, len(msg.ranges), step):
+            r = msg.ranges[idx]
+            if msg.range_min < r < msg.range_max and math.isfinite(r):
+                min_r = min(min_r, r)
+                ang = msg.angle_min + idx * msg.angle_increment
+                pts.append([round(r * math.cos(ang), 3), round(r * math.sin(ang), 3)])
+        with self._lock:
+            self.telemetry["lidar"] = {
+                "available": True,
+                "points_count": len(msg.ranges),
+                "min_range": round(min_r, 3) if min_r < 999.0 else None,
+                "scan_points": pts,
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            }
+
+    def _on_map(self, msg: Any) -> None:
+        w, h = int(msg.info.width), int(msg.info.height)
+        raw = bytes((c if 0 <= c <= 100 else 255) for c in msg.data[: w * h])
+        with self._lock:
+            self.telemetry["map"] = {
+                "available": w > 0 and h > 0,
+                "width": w,
+                "height": h,
+                "resolution": round(float(msg.info.resolution), 4),
+                "origin": [round(float(msg.info.origin.position.x), 3), round(float(msg.info.origin.position.y), 3)],
+                "cells_b64": base64.b64encode(raw).decode("ascii"),
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            }
+
+    def _on_estop_state(self, msg: Any) -> None:
+        with self._lock:
+            self.telemetry["dio"]["estop_signal_normal"] = bool(msg.data)
+            if not bool(msg.data):
+                self.telemetry["dio"]["estop_latched"] = True
+
+    def _on_estop_latched(self, msg: Any) -> None:
+        with self._lock:
+            self.telemetry["dio"]["estop_latched"] = bool(msg.data)
+
+    def _on_push_btn(self, msg: Any) -> None:
+        with self._lock:
+            self.telemetry["dio"]["push_button_pressed"] = not bool(msg.data)
+
+    def _on_red_led(self, msg: Any) -> None:
+        with self._lock:
+            self.telemetry["dio"]["red_led"] = bool(msg.data)
+
+    def _on_green_led(self, msg: Any) -> None:
+        with self._lock:
+            self.telemetry["dio"]["green_led"] = bool(msg.data)
+
+    def _on_enc(self, idx: int, msg: Any) -> None:
+        with self._lock:
+            self.telemetry["motors"][f"m_{idx}"]["encoder"] = round(float(msg.data), 4)
+
+    def _on_rpm(self, idx: int, msg: Any) -> None:
+        with self._lock:
+            self.telemetry["motors"][f"m_{idx}"]["rpm"] = round(float(msg.data), 2)
+
+    def publish_cmd_vel(self, vx: float, vy: float, wz: float) -> dict[str, Any]:
+        if self.software_estop_engaged or self.telemetry["dio"].get("estop_latched"):
+            vx = vy = wz = 0.0
+        if self._node is None:
+            return {"ok": False, "error": "ROS 2 bridge not active (offline mode)."}
+        msg = Twist()
+        msg.linear.x = float(vx)
+        msg.linear.y = float(vy)
+        msg.angular.z = float(wz)
+        self._pub_cmd_vel.publish(msg)
+        return {"ok": True, "vx": vx, "vy": vy, "wz": wz}
+
+    def trigger_estop(self, reason: str = "Operator button", ssh_client: Optional[RobotSSHClient] = None) -> dict[str, Any]:
+        """Engage software-interlocked E-Stop (stops cmd_vel, zeroes Titan, calls Titan disable)."""
+        self.software_estop_engaged = True
+        with self._lock:
+            self.telemetry["dio"]["estop_latched"] = True
+        ros_sent = False
+        if self._node is not None:
+            try:
+                self._pub_sw_estop.publish(Bool(data=True))
+                self._pub_cmd_vel.publish(Twist())
+                for pub in self._pub_motors:
+                    pub.publish(Float64(data=0.0))
+                if self._cli_titan and self._cli_titan.service_is_ready():
+                    req = SetData.Request()
+                    req.params = "disable"
+                    self._cli_titan.call_async(req)
+                ros_sent = True
+            except Exception as exc:
+                self.record_error("estop", str(exc))
+
+        ssh_sent = False
+        if ssh_client is not None:
+            res = ssh_client.run("bash ~/RDMS_Workspace/app/robot/scripts/rdms_robot_ctl.sh estop", timeout=8.0)
+            ssh_sent = res.exit_code == 0
+
+        self.record_error("estop", f"Software-Interlocked E-Stop engaged ({reason})")
+        return {
+            "ok": True,
+            "estop_engaged": True,
+            "reason": reason,
+            "ros_command_sent": ros_sent,
+            "ssh_fallback_sent": ssh_sent,
+            "safety_notice": "Software-interlocked stop (Ch 8 is signal-only; not a certified hardware power cutoff).",
+        }
+
+    def reset_estop(self) -> dict[str, Any]:
+        if self.telemetry["dio"].get("estop_signal_normal") is False:
+            return {"ok": False, "error": "Cannot reset: VMX DIO Ch 8 physical E-Stop button is still pressed."}
+        self.software_estop_engaged = False
+        with self._lock:
+            self.telemetry["dio"]["estop_latched"] = False
+        if self._node is not None:
+            self._pub_sw_estop.publish(Bool(data=False))
+            self._pub_estop_reset.publish(Bool(data=True))
+        self.clear_component_errors("estop")
+        return {"ok": True, "estop_engaged": False}
+
+    def test_motor_channel(
+        self,
+        channel: int,
+        speed: float,
+        duration_sec: float,
+        confirm_wheels_elevated: bool,
+    ) -> dict[str, Any]:
+        if not confirm_wheels_elevated:
+            return {"ok": False, "error": "Safety check failed: operator must confirm robot wheels are elevated."}
+        if self.software_estop_engaged or self.telemetry["dio"].get("estop_latched"):
+            return {"ok": False, "error": "Blocked by active E-Stop interlock."}
+        if channel not in {0, 1, 2, 3}:
+            return {"ok": False, "error": "Invalid Titan channel (must be 0..3)."}
+        if self._node is None:
+            return {"ok": False, "error": "ROS 2 bridge not running; connect robot and start studica_control first."}
+
+        clamped_speed = max(-0.6, min(0.6, float(speed)))
+        clamped_dur = max(0.1, min(3.0, float(duration_sec)))
+
+        def _pulse() -> None:
+            self._pub_motors[channel].publish(Float64(data=clamped_speed))
+            with self._lock:
+                self.telemetry["motors"][f"m_{channel}"]["last_cmd"] = clamped_speed
+            time.sleep(clamped_dur)
+            self._pub_motors[channel].publish(Float64(data=0.0))
+            with self._lock:
+                self.telemetry["motors"][f"m_{channel}"]["last_cmd"] = 0.0
+
+        threading.Thread(target=_pulse, daemon=True).start()
+        return {"ok": True, "channel": channel, "speed": clamped_speed, "duration_sec": clamped_dur}
+
+    def stop_all_motors(self) -> dict[str, Any]:
+        if self._node is None:
+            return {"ok": False, "error": "ROS 2 bridge offline."}
+        self._pub_cmd_vel.publish(Twist())
+        for i, pub in enumerate(self._pub_motors):
+            pub.publish(Float64(data=0.0))
+            with self._lock:
+                self.telemetry["motors"][f"m_{i}"]["last_cmd"] = 0.0
+        return {"ok": True, "message": "Zero command published to all Titan channels."}
+
+    def set_dio_output(self, name: str, value: bool) -> dict[str, Any]:
+        if self._node is None:
+            return {"ok": False, "error": "ROS 2 bridge offline; cannot command VMX DIO."}
+        if name == "red_led":
+            self._pub_red_led.publish(Bool(data=bool(value)))
+            return {"ok": True, "name": name, "value": bool(value)}
+        if name == "green_led":
+            self._pub_green_led.publish(Bool(data=bool(value)))
+            return {"ok": True, "name": name, "value": bool(value)}
+        return {"ok": False, "error": f"DIO output '{name}' is not installed/configured."}
+
+    def send_nav_goal(self, x: float, y: float, yaw_deg: float, confirmed: bool) -> dict[str, Any]:
+        if not confirmed:
+            return {"ok": False, "error": "Explicit operator confirmation required before autonomous motion."}
+        if self.software_estop_engaged or self.telemetry["dio"].get("estop_latched"):
+            return {"ok": False, "error": "Cannot send navigation goal while E-Stop is engaged."}
+        if self._node is None:
+            return {"ok": False, "error": "ROS 2 bridge offline."}
+        yaw = math.radians(float(yaw_deg))
+        msg = PoseStamped()
+        msg.header.frame_id = "map"
+        msg.header.stamp = self._node.get_clock().now().to_msg()
+        msg.pose.position.x = float(x)
+        msg.pose.position.y = float(y)
+        msg.pose.orientation.z = math.sin(yaw / 2.0)
+        msg.pose.orientation.w = math.cos(yaw / 2.0)
+        self._pub_goal.publish(msg)
+        return {"ok": True, "goal": {"x": x, "y": y, "yaw_deg": yaw_deg}}
+
+    def _ros2_cli(self, subcmd: str, timeout: float = 5.0) -> tuple[bool, str]:
+        if not Path("/opt/ros/humble/setup.bash").is_file():
+            return False, "ROS 2 Humble not installed on this host."
+        cyclone = os.environ.get("CYCLONEDDS_URI", "")
+        if not cyclone:
+            gen = self.workspace_dir / "config/generated/cyclonedds.xml"
+            if gen.is_file():
+                cyclone = f"file://{gen}"
+            elif Path(os.path.expanduser("~/cyclonedds.xml")).is_file():
+                cyclone = f"file://{os.path.expanduser('~/cyclonedds.xml')}"
+        full = (
+            "source /opt/ros/humble/setup.bash && "
+            "export RMW_IMPLEMENTATION=rmw_cyclonedds_cpp && "
+            f"export ROS_DOMAIN_ID={os.environ.get('ROS_DOMAIN_ID', '0')} && "
+            + (f"export CYCLONEDDS_URI='{cyclone}' && " if cyclone else "")
+            + f"timeout {int(timeout)} ros2 {subcmd}"
+        )
+        try:
+            r = subprocess.run(["bash", "-c", full], capture_output=True, text=True, timeout=timeout + 2)
+            return r.returncode == 0, (r.stdout.strip() or r.stderr.strip())
+        except Exception as exc:
+            return False, str(exc)
+
+    def get_ros2_graph(self) -> dict[str, Any]:
+        ok_n, nodes = self._ros2_cli("node list")
+        ok_t, topics = self._ros2_cli("topic list -t")
+        ok_s, services = self._ros2_cli("service list")
+        ok_a, actions = self._ros2_cli("action list")
+        return {
+            "ros2_available": Path("/opt/ros/humble/setup.bash").is_file(),
+            "nodes": [ln for ln in nodes.splitlines() if ln.strip()] if ok_n else [],
+            "topics": [ln for ln in topics.splitlines() if ln.strip()] if ok_t else [],
+            "services": [ln for ln in services.splitlines() if ln.strip()] if ok_s else [],
+            "actions": [ln for ln in actions.splitlines() if ln.strip()] if ok_a else [],
+        }
+
+    def list_slam_vslam_packages(self) -> dict[str, list[str]]:
+        ok, out = self._ros2_cli("pkg list")
+        pkgs = set(out.splitlines()) if ok else set()
+        return {
+            "slam_packages": sorted(p for p in ["slam_toolbox", "cartographer_ros", "nav2_amcl", "nav2_bringup"] if p in pkgs),
+            "vslam_packages": sorted(p for p in ["rtabmap_slam", "rtabmap_odom", "rtabmap_viz", "rtabmap_ros"] if p in pkgs),
+            "driver_packages": sorted(p for p in ["studica_control", "ydlidar_ros2_driver", "orbbec_camera", "usb_cam", "cv_bridge"] if p in pkgs),
+        }
+
+    def list_saved_maps(self) -> list[dict[str, Any]]:
+        maps: list[dict[str, Any]] = []
+        for yml in sorted(self.maps_dir.glob("*.yaml")):
+            stat = yml.stat()
+            pgm = yml.with_suffix(".pgm")
+            maps.append(
+                {
+                    "name": yml.stem,
+                    "yaml_path": str(yml),
+                    "pgm_exists": pgm.is_file(),
+                    "size_kb": round((stat.st_size + (pgm.stat().st_size if pgm.is_file() else 0)) / 1024.0, 1),
+                    "modified_utc": datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc).isoformat(),
+                }
+            )
+        return maps
+
+    def save_map(self, map_name: str) -> dict[str, Any]:
+        safe_name = "".join(c for c in map_name if c.isalnum() or c in "-_")
+        if not safe_name:
+            return {"ok": False, "error": "Map name must contain alphanumeric characters."}
+        out_prefix = self.maps_dir / safe_name
+        ok, out = self._ros2_cli(f"run nav2_map_server map_saver_cli -f '{out_prefix}'", timeout=12.0)
+        return {"ok": ok, "map_name": safe_name, "path": str(out_prefix), "output": out}
+
+    def start_vslam_laptop(self) -> dict[str, Any]:
+        if self._vslam_proc and self._vslam_proc.poll() is None:
+            return {"ok": True, "message": "Offloaded RTAB-Map VSLAM is already running on laptop."}
+        if not Path("/opt/ros/humble/setup.bash").is_file():
+            return {"ok": False, "error": "ROS 2 Humble not installed on laptop."}
+        cmd = (
+            "source /opt/ros/humble/setup.bash && "
+            "export RMW_IMPLEMENTATION=rmw_cyclonedds_cpp && "
+            f"ros2 launch rtabmap_launch rtabmap.launch.py rgb_topic:=/camera/color/image_raw "
+            f"depth_topic:=/camera/depth/image_raw camera_info_topic:=/camera/color/camera_info "
+            f"frame_id:=base_link approx_sync:=true database_path:='{self.maps_dir}/rtabmap_vslam.db' rtabmap_viz:=false"
+        )
+        log_file = (self.workspace_dir / "logs/vslam_laptop.log").open("w", encoding="utf-8")
+        self._vslam_proc = subprocess.Popen(["bash", "-c", cmd], stdout=log_file, stderr=subprocess.STDOUT, text=True)
+        with self._lock:
+            self.telemetry["vslam_laptop_running"] = True
+        return {"ok": True, "pid": self._vslam_proc.pid, "message": "Started offloaded RTAB-Map VSLAM on student laptop."}
+
+    def stop_vslam_laptop(self) -> dict[str, Any]:
+        if self._vslam_proc and self._vslam_proc.poll() is None:
+            self._vslam_proc.terminate()
+            try:
+                self._vslam_proc.wait(timeout=4)
+            except Exception:
+                self._vslam_proc.kill()
+        self._vslam_proc = None
+        with self._lock:
+            self.telemetry["vslam_laptop_running"] = False
+        return {"ok": True, "message": "Stopped offloaded RTAB-Map VSLAM."}
+
+    def get_snapshot(self) -> dict[str, Any]:
+        with self._lock:
+            return {
+                **self.telemetry,
+                "software_estop_engaged": self.software_estop_engaged,
+                "active_errors": [e for e in self.errors if e["active"]],
+                "recent_errors": self.errors[-15:],
+            }

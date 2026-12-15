@@ -391,11 +391,21 @@ deploy_robot_from_laptop() {
     cp "$SRC_DIR/installers/common/install_rdms.sh" "$stage_dir/installers/common/"
 
     if [ "$MODE" = "offline" ]; then
-        if [ ! -d "$BUNDLE_ROOT/packages/robot_aarch64/wheels" ]; then
-            log_msg "LAPTOP" "ERROR" "Offline robot ARM64 wheels missing at $BUNDLE_ROOT/packages/robot_aarch64/wheels"
+        local robot_wheel_src=""
+        for candidate in \
+            "$BUNDLE_ROOT/packages/robot_aarch64/wheels" \
+            "$WORKSPACE_DIR/packages/robot_aarch64/wheels" \
+            "/opt/rdms-studica/packages/robot_aarch64/wheels"; do
+            if [ -d "$candidate" ] && ls "$candidate"/*.whl >/dev/null 2>&1; then
+                robot_wheel_src="$candidate"
+                break
+            fi
+        done
+        if [ -z "$robot_wheel_src" ]; then
+            log_msg "LAPTOP" "ERROR" "Offline robot ARM64 wheels missing (checked bundle, workspace, and /opt/rdms-studica)"
             exit 1
         fi
-        cp -a "$BUNDLE_ROOT/packages/robot_aarch64/wheels/." "$stage_dir/packages/robot_aarch64/wheels/"
+        cp -a "$robot_wheel_src/." "$stage_dir/packages/robot_aarch64/wheels/"
     else
         log_msg "LAPTOP" "INFO" "Downloading ARM64 (aarch64 / cp310) Python wheels on laptop for offline robot transfer..."
         python3 -m pip download \
@@ -413,7 +423,11 @@ deploy_robot_from_laptop() {
     ssh -n -o BatchMode=yes -o ConnectTimeout=8 -p "$ROBOT_PORT" "${ROBOT_USER}@${ROBOT_IP}" "rm -rf /tmp/rdms_robot_install && mkdir -p /tmp/rdms_robot_install"
     rsync -az -e "ssh -o BatchMode=yes -p $ROBOT_PORT" "$stage_dir/" "${ROBOT_USER}@${ROBOT_IP}:/tmp/rdms_robot_install/"
 
-    local remote_flags="--robot-local-install --mode offline --workspace-dir $WORKSPACE_DIR --workspace-action $WORKSPACE_ACTION"
+    local remote_ws="$WORKSPACE_DIR"
+    if [[ "$remote_ws" == "${HOME}/"* || "$remote_ws" == "${HOME}" ]]; then
+        remote_ws="/home/${ROBOT_USER}${remote_ws#${HOME}}"
+    fi
+    local remote_flags="--robot-local-install --mode offline --workspace-dir $remote_ws --workspace-action $WORKSPACE_ACTION"
     [ "$CONFIRM_CLEAN" = "true" ] && remote_flags="$remote_flags --confirm-clean"
     [ "$SKIP_APT" = "true" ] && remote_flags="$remote_flags --skip-apt"
 

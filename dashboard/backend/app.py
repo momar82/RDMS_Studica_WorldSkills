@@ -1,0 +1,692 @@
+"""RDMS FastAPI Backend — REST API, WebSocket live telemetry/logs, and static offline frontend."""
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Optional
+
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from application.core.config_generator import generate_all_ros_configs
+from application.core.config_loader import (
+    PROJECT_ROOT,
+    get_project_version,
+    load_yaml,
+    save_yaml,
+    validate_mechanical_config,
+    validate_sensor_config,
+)
+from application.core.gamepad_manager import GamepadManager
+from application.core.installer_runner import InstallerRunner
+from application.core.ros2_bridge import ROS2Bridge
+from application.logging.logger import TargetLogger
+from application.networking.network_manager import (
+    apply_network_profile,
+    get_laptop_system_info,
+    ping_host,
+    preview_network_profile,
+    sync_robot_clock,
+)
+from application.security.credentials import CredentialManager
+from deployment.discovery.robot_discovery import discover_robots
+from deployment.rollback.workspace_guard import inspect_workspace, read_install_manifest
+from deployment.ssh.ssh_client import RobotSSHClient
+from deployment.transfer.git_sync import get_sync_status, safe_sync_pull
+
+WORKSPACE_DIR = Path(os.environ.get("RDMS_WORKSPACE_DIR", os.path.expanduser("~/RDMS_Workspace"))).resolve()
+APP_ROOT = Path(os.environ.get("RDMS_APP_ROOT", str(PROJECT_ROOT))).resolve()
+FRONTEND_DIR = APP_ROOT / "dashboard/frontend"
+
+
+def _resolve_user_config(filename: str, fallback_rel: str) -> Path:
+    user_path = WORKSPACE_DIR / "config/user" / filename
+    if user_path.is_file():
+        return user_path
+    return APP_ROOT / fallback_rel
+
+
+# --- Pydantic Request Schemas ---
+class RobotConnectionReq(BaseModel):
+    host: str = "172.22.11.2"
+    username: str = "vmx"
+    port: int = 22
+    password: Optional[str] = None
+    save_in_keyring: bool = False
+
+
+class DiscoverReq(BaseModel):
+    scan_subnet: bool = False
+    verify_identity: bool = True
+    custom_subnet: Optional[str] = None
+
+
+class NetworkProfileReq(BaseModel):
+    profile_name: str
+    confirm: bool = False
+
+
+class InstallReq(BaseModel):
+    mode: str = Field(..., pattern="^(online|offline)$")
+    target: str = Field(..., pattern="^(laptop|robot|both)$")
+    workspace_action: str = Field(..., pattern="^(preserve|clean|cancel)$")
+    confirm_clean: bool = False
+    skip_apt: bool = True
+
+
+class MotorTestReq(BaseModel):
+    channel: int = Field(..., ge=0, le=3)
+    speed: float = Field(..., ge=-0.6, le=0.6)
+    duration_sec: float = Field(default=0.8, ge=0.1, le=3.0)
+    confirm_wheels_elevated: bool = False
+
+
+class DIOCmdReq(BaseModel):
+    name: str
+    value: bool
+
+
+class NavGoalReq(BaseModel):
+    x: float
+    y: float
+    yaw_deg: float = 0.0
+    confirmed: bool = False
+
+
+class MapSaveReq(BaseModel):
+    name: str
+
+
+class TeleopEnableReq(BaseModel):
+    enabled: bool
+
+
+class RobotControlActionReq(BaseModel):
+    action: str = Field(..., pattern="^(start-core|stop-core|start-lidar|stop-lidar|start-camera|stop-camera|start-slam|stop-slam|start-nav2|stop-nav2|estop|stop-all|status)$")
+
+
+class ClockSyncReq(BaseModel):
+    confirm: bool = False
+
+
+class ThemeReq(BaseModel):
+    theme: str = Field(..., pattern="^(dark|light|system)$")
+
+
+# --- Application State ---
+class RDMSRuntime:
+    def __init__(self) -> None:
+        WORKSPACE_DIR.mkdir(parents=True, exist_ok=True)
+        (WORKSPACE_DIR / "logs").mkdir(parents=True, exist_ok=True)
+        (WORKSPACE_DIR / "config/user").mkdir(parents=True, exist_ok=True)
+        (WORKSPACE_DIR / "config/generated").mkdir(parents=True, exist_ok=True)
+
+        self.logger = TargetLogger("rdms.backend", log_file=WORKSPACE_DIR / "logs/rdms_backend.jsonl")
+        self.creds = CredentialManager()
+        self.ros2 = ROS2Bridge(WORKSPACE_DIR)
+        self.ws_clients: set[WebSocket] = set()
+        self._loop: Optional[asyncio.AbstractEventLoop] = None
+
+        self.robot_host = "172.22.11.2"
+        self.robot_user = "vmx"
+        self.robot_port = 22
+        self.robot_connected = False
+        self.last_robot_inspection: Optional[dict[str, Any]] = None
+        self.last_discovery: list[dict[str, Any]] = []
+        self.ui_theme = "dark"
+
+        self.installer = InstallerRunner(APP_ROOT, WORKSPACE_DIR, on_log=self._broadcast_threadsafe)
+        self.gamepad = GamepadManager(
+            _resolve_user_config("controller_profiles.yaml", "application/configuration/controller_profiles.yaml"),
+            on_cmd_vel=lambda vx, vy, wz: self.ros2.publish_cmd_vel(vx, vy, wz),
+            on_software_estop=lambda reason: self.ros2.trigger_estop(reason, self.get_ssh_client() if self.robot_connected else None),
+        )
+
+    def _broadcast_threadsafe(self, payload: dict[str, Any]) -> None:
+        if self._loop and self.ws_clients:
+            asyncio.run_coroutine_threadsafe(self.broadcast(payload), self._loop)
+
+    async def broadcast(self, payload: dict[str, Any]) -> None:
+        dead: list[WebSocket] = []
+        data = json.dumps(payload)
+        for ws in list(self.ws_clients):
+            try:
+                await ws.send_text(data)
+            except Exception:
+                dead.append(ws)
+        for ws in dead:
+            self.ws_clients.discard(ws)
+
+    def get_ssh_client(self, password: Optional[str] = None) -> RobotSSHClient:
+        pw = password or self.creds.get_password(self.robot_host, self.robot_user)
+        return RobotSSHClient(
+            host=self.robot_host,
+            username=self.robot_user,
+            port=self.robot_port,
+            password=pw,
+            logger=self.logger,
+        )
+
+    def start_background(self, loop: asyncio.AbstractEventLoop) -> None:
+        self._loop = loop
+        self.ros2.start()
+        self.gamepad.start()
+
+    def stop_background(self) -> None:
+        self.gamepad.stop()
+        self.ros2.stop()
+
+
+runtime = RDMSRuntime()
+app = FastAPI(title="RDMS — Studica WorldSkills AMR Dashboard", version=get_project_version())
+
+
+@app.on_event("startup")
+async def _on_startup() -> None:
+    runtime.start_background(asyncio.get_running_loop())
+
+
+@app.on_event("shutdown")
+async def _on_shutdown() -> None:
+    runtime.stop_background()
+
+
+# --- Health & Persistent Safety Bar ---
+@app.get("/api/v1/health")
+def api_health() -> dict[str, Any]:
+    net_cfg = load_yaml(_resolve_user_config("network_profiles.yaml", "application/configuration/network_profiles.yaml"))
+    ros_snap = runtime.ros2.get_snapshot()
+    odom = ros_snap.get("odom", {})
+    moving = abs(float(odom.get("vx") or 0.0)) > 0.01 or abs(float(odom.get("wz") or 0.0)) > 0.02
+    return {
+        "ok": True,
+        "version": get_project_version(),
+        "robot_connected": runtime.robot_connected,
+        "robot_host": runtime.robot_host,
+        "robot_user": runtime.robot_user,
+        "active_network_profile": net_cfg.get("active_profile", "development"),
+        "motion_state": "MOVING" if moving else ("LOCKED_ESTOP" if ros_snap["dio"]["estop_latched"] else "STOPPED"),
+        "estop_latched": bool(ros_snap["dio"]["estop_latched"] or ros_snap["software_estop_engaged"]),
+        "estop_ch8_normal": ros_snap["dio"]["estop_signal_normal"],
+        "ros2_running": ros_snap["ros2_running"],
+        "active_errors_count": len(ros_snap["active_errors"]),
+        "active_errors": ros_snap["active_errors"],
+        "theme": runtime.ui_theme,
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+@app.post("/api/v1/preferences/theme")
+def api_set_theme(req: ThemeReq) -> dict[str, Any]:
+    runtime.ui_theme = req.theme
+    return {"ok": True, "theme": runtime.ui_theme}
+
+
+# --- Emergency Stop (Persistent Safety Bar) ---
+@app.post("/api/v1/estop/engage")
+def api_estop_engage() -> dict[str, Any]:
+    runtime.gamepad.set_teleop_enabled(False)
+    ssh = runtime.get_ssh_client() if runtime.robot_connected else None
+    res = runtime.ros2.trigger_estop("Dashboard persistent E-Stop button", ssh_client=ssh)
+    runtime.logger.error("ROBOT", "Software-Interlocked E-Stop engaged from Dashboard", component="safety")
+    return res
+
+
+@app.post("/api/v1/estop/reset")
+def api_estop_reset() -> dict[str, Any]:
+    res = runtime.ros2.reset_estop()
+    if res.get("ok"):
+        runtime.logger.info("ROBOT", "E-Stop latch reset by operator", component="safety")
+    return res
+
+
+# --- TAB 1: SETUP ---
+@app.get("/api/v1/setup/laptop")
+def api_setup_laptop() -> dict[str, Any]:
+    info = get_laptop_system_info(WORKSPACE_DIR)
+    info["install_manifest"] = read_install_manifest(WORKSPACE_DIR)
+    info["workspace_plan"] = inspect_workspace(WORKSPACE_DIR).__dict__
+    info["os_keyring_available"] = runtime.creds.os_keyring_available
+    info["ssh_keys_found"] = runtime.creds.discover_ssh_keys()
+    return info
+
+
+@app.post("/api/v1/setup/connect")
+def api_setup_connect(req: RobotConnectionReq) -> dict[str, Any]:
+    runtime.robot_host = req.host.strip()
+    runtime.robot_user = req.username.strip() or "vmx"
+    runtime.robot_port = req.port
+    cred_status = None
+    if req.password:
+        cred_status = runtime.creds.save_password(
+            runtime.robot_host, runtime.robot_user, req.password, persist=req.save_in_keyring
+        )
+    client = runtime.get_ssh_client(password=req.password)
+    res = client.test_connection()
+    runtime.robot_connected = bool(res.get("connected"))
+    if runtime.robot_connected:
+        runtime.ros2.clear_component_errors("ssh")
+        runtime.logger.success("ROBOT", f"SSH connected to {runtime.robot_user}@{runtime.robot_host}", component="setup")
+    else:
+        runtime.ros2.record_error("ssh", f"SSH failed for {runtime.robot_host}: {res.get('error', 'unreachable')}")
+    return {**res, "credential_storage": cred_status}
+
+
+@app.post("/api/v1/setup/forget-credentials")
+def api_forget_credentials() -> dict[str, Any]:
+    res = runtime.creds.forget_credentials(runtime.robot_host, runtime.robot_user)
+    runtime.logger.info("LAPTOP", f"Forgot stored credentials for {runtime.robot_user}@{runtime.robot_host}", component="security")
+    return res
+
+
+@app.post("/api/v1/setup/discover")
+def api_setup_discover(req: DiscoverReq) -> dict[str, Any]:
+    net_cfg = load_yaml(_resolve_user_config("network_profiles.yaml", "application/configuration/network_profiles.yaml"))
+    subnets = [p["laptop"]["robot_subnet_cidr"] for p in net_cfg.get("profiles", {}).values()]
+    default_ips = [p["robot"]["default_ip"] for p in net_cfg.get("profiles", {}).values()]
+    if req.custom_subnet:
+        subnets.append(req.custom_subnet.strip())
+    pw = runtime.creds.get_password(runtime.robot_host, runtime.robot_user)
+    cands = discover_robots(
+        allowed_subnets=subnets,
+        default_ips=default_ips,
+        mdns_hostname=net_cfg.get("discovery", {}).get("mdns_hostname", "vmx.local"),
+        ssh_username=runtime.robot_user,
+        ssh_password=pw,
+        verify_identity=req.verify_identity,
+        scan_subnet=req.scan_subnet,
+    )
+    runtime.last_discovery = cands
+    return {"ok": True, "candidates": cands}
+
+
+@app.get("/api/v1/setup/inspect-robot")
+def api_setup_inspect_robot() -> dict[str, Any]:
+    client = runtime.get_ssh_client()
+    insp = client.inspect_robot()
+    if insp.get("ok"):
+        runtime.robot_connected = True
+        runtime.last_robot_inspection = insp
+    return insp
+
+
+@app.post("/api/v1/setup/sync-clock")
+def api_setup_sync_clock(req: ClockSyncReq) -> dict[str, Any]:
+    return sync_robot_clock(runtime.get_ssh_client(), confirm=req.confirm)
+
+
+@app.get("/api/v1/setup/network-profiles")
+def api_get_network_profiles() -> dict[str, Any]:
+    return load_yaml(_resolve_user_config("network_profiles.yaml", "application/configuration/network_profiles.yaml"))
+
+
+@app.post("/api/v1/setup/network-profiles/preview")
+def api_preview_network_profile(req: NetworkProfileReq) -> dict[str, Any]:
+    return preview_network_profile(
+        _resolve_user_config("network_profiles.yaml", "application/configuration/network_profiles.yaml"),
+        req.profile_name,
+    )
+
+
+@app.post("/api/v1/setup/network-profiles/apply")
+def api_apply_network_profile(req: NetworkProfileReq) -> dict[str, Any]:
+    cfg_path = WORKSPACE_DIR / "config/user/network_profiles.yaml"
+    if not cfg_path.is_file():
+        save_yaml(cfg_path, load_yaml(APP_ROOT / "application/configuration/network_profiles.yaml"))
+    ssh = runtime.get_ssh_client() if runtime.robot_connected else None
+    return apply_network_profile(cfg_path, WORKSPACE_DIR, req.profile_name, confirm=req.confirm, ssh_client=ssh)
+
+
+@app.get("/api/v1/setup/ping/{ip}")
+def api_ping(ip: str) -> dict[str, Any]:
+    return ping_host(ip)
+
+
+@app.post("/api/v1/setup/install")
+def api_setup_install(req: InstallReq) -> dict[str, Any]:
+    return runtime.installer.start_install(
+        mode=req.mode,
+        target=req.target,
+        workspace_action=req.workspace_action,
+        confirm_clean=req.confirm_clean,
+        robot_ip=runtime.robot_host,
+        robot_user=runtime.robot_user,
+        skip_apt=req.skip_apt,
+    )
+
+
+@app.get("/api/v1/setup/install-status")
+def api_setup_install_status() -> dict[str, Any]:
+    return runtime.installer.get_status()
+
+
+@app.get("/api/v1/setup/git-sync")
+def api_git_sync_status() -> dict[str, Any]:
+    repo_dir = WORKSPACE_DIR / "repo" if (WORKSPACE_DIR / "repo/.git").exists() else APP_ROOT
+    return get_sync_status(repo_dir)
+
+
+@app.post("/api/v1/setup/git-sync/pull")
+def api_git_sync_pull() -> dict[str, Any]:
+    repo_dir = WORKSPACE_DIR / "repo" if (WORKSPACE_DIR / "repo/.git").exists() else APP_ROOT
+    return safe_sync_pull(repo_dir, backup_root=WORKSPACE_DIR / "backups")
+
+
+# --- TAB 2: ROBOT STATUS ---
+@app.get("/api/v1/status/live")
+def api_robot_status_live() -> dict[str, Any]:
+    robot_metrics: dict[str, Any] = {"ssh_reachable": False}
+    if runtime.robot_connected:
+        res = runtime.get_ssh_client().run(
+            r"""python3 - << 'PY'
+import json, os, shutil, time
+load1 = os.getloadavg()[0]
+mem = {}
+for ln in open("/proc/meminfo"):
+    k, v = ln.split(":", 1)
+    mem[k.strip()] = int(v.strip().split()[0])
+ram_total = mem.get("MemTotal", 1)
+ram_avail = mem.get("MemAvailable", 0)
+ram_pct = round((1.0 - ram_avail / ram_total) * 100.0, 1)
+temp_c = None
+if os.path.isfile("/sys/class/thermal/thermal_zone0/temp"):
+    temp_c = round(int(open("/sys/class/thermal/thermal_zone0/temp").read().strip()) / 1000.0, 1)
+du = shutil.disk_usage("/")
+print(json.dumps({
+    "ssh_reachable": True,
+    "cpu_load_1m": round(load1, 2),
+    "cpu_percent_est": min(100.0, round(load1 / (os.cpu_count() or 4) * 100.0, 1)),
+    "ram_total_gb": round(ram_total / (1024*1024), 2),
+    "ram_used_percent": ram_pct,
+    "disk_free_gb": round(du.free / (1024**3), 2),
+    "disk_total_gb": round(du.total / (1024**3), 2),
+    "temp_c": temp_c,
+    "robot_utc_epoch": int(time.time()),
+}))
+PY""",
+            timeout=6.0,
+        )
+        if res.exit_code == 0 and res.stdout.strip():
+            try:
+                robot_metrics = json.loads(res.stdout.splitlines()[-1])
+            except Exception:
+                pass
+    return {
+        "robot_host": runtime.robot_host,
+        "robot_connected": runtime.robot_connected,
+        "metrics": robot_metrics,
+        "ros2_telemetry": runtime.ros2.get_snapshot(),
+        "inspection": runtime.last_robot_inspection,
+    }
+
+
+@app.post("/api/v1/robot/control")
+def api_robot_control(req: RobotControlActionReq) -> dict[str, Any]:
+    if not runtime.robot_connected:
+        return {"ok": False, "error": "Robot is not connected via SSH."}
+    res = runtime.get_ssh_client().run(
+        f"bash ~/RDMS_Workspace/app/robot/scripts/rdms_robot_ctl.sh {req.action}",
+        timeout=25.0,
+    )
+    return {"ok": res.exit_code == 0, "action": req.action, "stdout": res.stdout, "stderr": res.stderr}
+
+
+# --- TAB 3: MOTOR & MECHANICAL CONFIGURATION ---
+@app.get("/api/v1/mechanical")
+def api_get_mechanical() -> dict[str, Any]:
+    return load_yaml(_resolve_user_config("mechanical.yaml", "robot/configuration/mechanical.yaml"))
+
+
+@app.put("/api/v1/mechanical")
+def api_put_mechanical(cfg: dict[str, Any]) -> dict[str, Any]:
+    errors = validate_mechanical_config(cfg)
+    if errors:
+        raise HTTPException(status_code=422, detail={"errors": errors})
+    dst = WORKSPACE_DIR / "config/user/mechanical.yaml"
+    save_yaml(dst, cfg)
+    return {"ok": True, "saved_to": str(dst)}
+
+
+@app.post("/api/v1/config/generate-ros")
+def api_generate_ros_configs(push_to_robot: bool = False) -> dict[str, Any]:
+    mech = load_yaml(_resolve_user_config("mechanical.yaml", "robot/configuration/mechanical.yaml"))
+    sens = load_yaml(_resolve_user_config("sensors.yaml", "robot/configuration/sensors.yaml"))
+    hwio = load_yaml(_resolve_user_config("hardware_io.yaml", "robot/configuration/hardware_io.yaml"))
+    res = generate_all_ros_configs(mech, sens, hwio, WORKSPACE_DIR / "config/generated")
+    if not res.get("ok"):
+        raise HTTPException(status_code=422, detail=res)
+    pushed = False
+    if push_to_robot and runtime.robot_connected:
+        client = runtime.get_ssh_client()
+        client.run("mkdir -p ~/RDMS_Workspace/config/user ~/RDMS_Workspace/config/generated", timeout=8.0)
+        for name, src in [
+            ("mechanical.yaml", _resolve_user_config("mechanical.yaml", "robot/configuration/mechanical.yaml")),
+            ("sensors.yaml", _resolve_user_config("sensors.yaml", "robot/configuration/sensors.yaml")),
+            ("hardware_io.yaml", _resolve_user_config("hardware_io.yaml", "robot/configuration/hardware_io.yaml")),
+        ]:
+            client.upload_file(src, f"/home/{runtime.robot_user}/RDMS_Workspace/config/user/{name}")
+        for _k, fpath in res["generated_files"].items():
+            p = Path(fpath)
+            client.upload_file(p, f"/home/{runtime.robot_user}/RDMS_Workspace/config/generated/{p.name}")
+        pushed = True
+    return {**res, "pushed_to_robot": pushed}
+
+
+@app.post("/api/v1/motors/test")
+def api_motor_test(req: MotorTestReq) -> dict[str, Any]:
+    return runtime.ros2.test_motor_channel(
+        req.channel, req.speed, req.duration_sec, req.confirm_wheels_elevated
+    )
+
+
+@app.post("/api/v1/motors/stop")
+def api_motor_stop() -> dict[str, Any]:
+    return runtime.ros2.stop_all_motors()
+
+
+# --- TAB 4: RC CONTROLLER ---
+@app.get("/api/v1/controller/state")
+def api_controller_state() -> dict[str, Any]:
+    return runtime.gamepad.get_state()
+
+
+@app.post("/api/v1/controller/scan")
+def api_controller_scan() -> dict[str, Any]:
+    return {"ok": True, "devices": runtime.gamepad.scan_devices(), "state": runtime.gamepad.get_state()}
+
+
+@app.post("/api/v1/controller/teleop")
+def api_controller_teleop(req: TeleopEnableReq) -> dict[str, Any]:
+    if req.enabled and runtime.ros2.software_estop_engaged:
+        return {"ok": False, "error": "Cannot enable teleoperation while E-Stop is active."}
+    return runtime.gamepad.set_teleop_enabled(req.enabled)
+
+
+@app.put("/api/v1/controller/profile")
+def api_controller_save_profile(cfg: dict[str, Any]) -> dict[str, Any]:
+    runtime.gamepad.profile_path = WORKSPACE_DIR / "config/user/controller_profiles.yaml"
+    return runtime.gamepad.save_config(cfg)
+
+
+# --- TAB 5: GPIO & ACTUATORS ---
+@app.get("/api/v1/gpio/config")
+def api_gpio_config() -> dict[str, Any]:
+    hwio = load_yaml(_resolve_user_config("hardware_io.yaml", "robot/configuration/hardware_io.yaml"))
+    return {"config": hwio, "live_dio": runtime.ros2.get_snapshot()["dio"]}
+
+
+@app.post("/api/v1/gpio/output")
+def api_gpio_output(req: DIOCmdReq) -> dict[str, Any]:
+    return runtime.ros2.set_dio_output(req.name, req.value)
+
+
+# --- TAB 6: SENSORS & SENSOR POSITIONING ---
+@app.get("/api/v1/sensors")
+def api_get_sensors() -> dict[str, Any]:
+    cfg = load_yaml(_resolve_user_config("sensors.yaml", "robot/configuration/sensors.yaml"))
+    usb_list = runtime.last_robot_inspection.get("usb_devices", []) if runtime.last_robot_inspection else []
+    return {
+        "config": cfg,
+        "detected_usb_devices": usb_list,
+        "live_telemetry": {
+            "lidar": runtime.ros2.get_snapshot()["lidar"],
+            "imu": runtime.ros2.get_snapshot()["imu"],
+        },
+    }
+
+
+@app.put("/api/v1/sensors")
+def api_put_sensors(cfg: dict[str, Any]) -> dict[str, Any]:
+    errors = validate_sensor_config(cfg)
+    if errors:
+        raise HTTPException(status_code=422, detail={"errors": errors})
+    dst = WORKSPACE_DIR / "config/user/sensors.yaml"
+    save_yaml(dst, cfg)
+    return {"ok": True, "saved_to": str(dst)}
+
+
+# --- TAB 7: SLAM, MAPPING & NAVIGATION ---
+@app.get("/api/v1/slam/overview")
+def api_slam_overview() -> dict[str, Any]:
+    pkgs = runtime.ros2.list_slam_vslam_packages()
+    snap = runtime.ros2.get_snapshot()
+    return {
+        "packages": pkgs,
+        "lidar_available": snap["lidar"]["available"],
+        "odom_available": snap["odom"]["updated_at"] is not None,
+        "odom": snap["odom"],
+        "lidar": snap["lidar"],
+        "map": snap["map"],
+        "saved_maps": runtime.ros2.list_saved_maps(),
+        "vslam_active_conflict": snap["vslam_laptop_running"],
+    }
+
+
+@app.post("/api/v1/slam/maps/save")
+def api_slam_save_map(req: MapSaveReq) -> dict[str, Any]:
+    return runtime.ros2.save_map(req.name)
+
+
+@app.post("/api/v1/slam/nav/goal")
+def api_slam_nav_goal(req: NavGoalReq) -> dict[str, Any]:
+    return runtime.ros2.send_nav_goal(req.x, req.y, req.yaw_deg, req.confirmed)
+
+
+# --- TAB 8: VSLAM ---
+@app.get("/api/v1/vslam/overview")
+def api_vslam_overview() -> dict[str, Any]:
+    pkgs = runtime.ros2.list_slam_vslam_packages()
+    usb_list = runtime.last_robot_inspection.get("usb_devices", []) if runtime.last_robot_inspection else []
+    orbbec_detected = any("2bc5:" in u.lower() or "orbbec" in u.lower() for u in usb_list)
+    snap = runtime.ros2.get_snapshot()
+    return {
+        "camera_model": "Orbbec Gemini E (USB 2bc5:055c RGB + 2bc5:065c Depth)",
+        "camera_detected": orbbec_detected,
+        "compute_architecture": "Distributed Offload: Orbbec driver on VMX Pi 4 (3.7 GiB RAM) -> RTAB-Map VSLAM on Student Laptop (i7-1265U, 15 GiB RAM)",
+        "vslam_packages": pkgs["vslam_packages"],
+        "vslam_running": snap["vslam_laptop_running"],
+        "sensor_config": load_yaml(_resolve_user_config("sensors.yaml", "robot/configuration/sensors.yaml"))["sensors"].get("depth_camera_front"),
+    }
+
+
+@app.post("/api/v1/vslam/start")
+def api_vslam_start() -> dict[str, Any]:
+    return runtime.ros2.start_vslam_laptop()
+
+
+@app.post("/api/v1/vslam/stop")
+def api_vslam_stop() -> dict[str, Any]:
+    return runtime.ros2.stop_vslam_laptop()
+
+
+# --- TAB 9: DIAGNOSTICS & ROS 2 MONITOR ---
+@app.get("/api/v1/diagnostics/ros2")
+def api_diagnostics_ros2() -> dict[str, Any]:
+    return {
+        "graph": runtime.ros2.get_ros2_graph(),
+        "packages": runtime.ros2.list_slam_vslam_packages(),
+        "telemetry": runtime.ros2.get_snapshot(),
+    }
+
+
+@app.get("/api/v1/diagnostics/logs")
+def api_diagnostics_logs(limit: int = 120) -> dict[str, Any]:
+    log_path = WORKSPACE_DIR / "logs/rdms_backend.jsonl"
+    entries: list[dict[str, Any]] = []
+    if log_path.is_file():
+        lines = log_path.read_text(encoding="utf-8").splitlines()[-limit:]
+        for ln in lines:
+            try:
+                entries.append(json.loads(ln))
+            except Exception:
+                continue
+    return {"logs": entries}
+
+
+@app.get("/api/v1/diagnostics/export")
+def api_diagnostics_export() -> JSONResponse:
+    report = {
+        "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+        "rdms_version": get_project_version(),
+        "laptop": get_laptop_system_info(WORKSPACE_DIR),
+        "robot_connected": runtime.robot_connected,
+        "robot_inspection": runtime.last_robot_inspection,
+        "ros2_graph": runtime.ros2.get_ros2_graph(),
+        "ros2_packages": runtime.ros2.list_slam_vslam_packages(),
+        "telemetry": runtime.ros2.get_snapshot(),
+        "gamepad": runtime.gamepad.get_state(),
+        "network_profiles": load_yaml(_resolve_user_config("network_profiles.yaml", "application/configuration/network_profiles.yaml")),
+        "install_manifest": read_install_manifest(WORKSPACE_DIR),
+    }
+    return JSONResponse(
+        content=report,
+        headers={"Content-Disposition": 'attachment; filename="rdms_diagnostics_report.json"'},
+    )
+
+
+# --- WebSocket Stream (Live Logs + Telemetry) ---
+@app.websocket("/ws/stream")
+async def ws_stream(websocket: WebSocket) -> None:
+    await websocket.accept()
+    runtime.ws_clients.add(websocket)
+    try:
+        while True:
+            await websocket.send_json(
+                {
+                    "type": "heartbeat",
+                    "health": api_health(),
+                    "telemetry": runtime.ros2.get_snapshot(),
+                    "gamepad": {
+                        "connected": runtime.gamepad.connected,
+                        "device_name": runtime.gamepad.device_name,
+                        "teleop_enabled": runtime.gamepad.teleop_enabled,
+                        "axes": runtime.gamepad.axes,
+                        "buttons": runtime.gamepad.buttons,
+                        "last_cmd_vel": runtime.gamepad.last_cmd_vel,
+                    },
+                    "install": runtime.installer.get_status(),
+                }
+            )
+            await asyncio.sleep(1.0)
+    except WebSocketDisconnect:
+        runtime.ws_clients.discard(websocket)
+    except Exception:
+        runtime.ws_clients.discard(websocket)
+
+
+# --- Static Offline-First Frontend ---
+if FRONTEND_DIR.is_dir():
+    app.mount("/static", StaticFiles(directory=str(FRONTEND_DIR)), name="static")
+
+
+@app.get("/")
+def serve_index() -> FileResponse:
+    index_file = FRONTEND_DIR / "index.html"
+    if not index_file.is_file():
+        raise HTTPException(status_code=404, detail="Dashboard frontend index.html not found")
+    return FileResponse(str(index_file))

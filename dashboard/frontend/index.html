@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      const saved = localStorage.getItem("rdms-theme");
+      if (saved === "light" || saved === "dark") {
+        document.querySelector('meta[name="color-scheme"]').content = saved;
+        document.documentElement.dataset.theme = saved;
+      } else {
+        document.querySelector('meta[name="color-scheme"]').content = "dark";
+        document.documentElement.dataset.theme = "dark";
+      }
+    } catch (_) {}
+  </script>
+  <title>RDMS — Studica WorldSkills AMR Platform</title>
+  <link rel="icon" type="image/svg+xml" href="/static/assets/rdms_icon.svg">
+  <link rel="stylesheet" href="/static/css/styles.css">
+</head>
+<body>
+  <!-- PERSISTENT SAFETY & STATUS BAR -->
+  <header class="safety-bar" aria-label="Persistent safety and status bar">
+    <div class="brand-group">
+      <img src="/static/assets/rdms_icon.svg" alt="RDMS Logo">
+      <div>
+        <div class="brand-title">RDMS — Studica WorldSkills AMR</div>
+        <div class="brand-sub" id="hdr-version">v0.1.0 • Offline-First Local Robotics Console</div>
+      </div>
+    </div>
+
+    <div class="status-pills">
+      <span class="pill warn" id="pill-robot"><span class="dot"></span>Robot: Disconnected</span>
+      <span class="pill" id="pill-profile"><span class="dot"></span>Profile: Development</span>
+      <span class="pill" id="pill-motion"><span class="dot"></span>Motion: STOPPED</span>
+      <span class="pill ok" id="pill-estop"><span class="dot"></span>E-Stop (Ch 8 Signal): CLEAR</span>
+      <span class="pill" id="pill-ros2"><span class="dot"></span>ROS 2: Checking...</span>
+      <span class="pill ok" id="pill-errors"><span class="dot"></span>Errors: 0</span>
+    </div>
+
+    <div class="safety-actions">
+      <button type="button" class="btn" id="btn-theme-toggle" title="Switch Dark Industrial / Light Professional theme">Theme: Dark</button>
+      <button type="button" class="btn btn-warn" id="btn-estop-reset" hidden>Reset E-Stop</button>
+      <button type="button" class="btn-estop" id="btn-estop-engage" title="Software-Interlocked E-Stop: Zeroes cmd_vel and calls Titan disable (Ch 8 is signal-only)">
+        E-STOP (SW INTERLOCK)
+      </button>
+    </div>
+  </header>
+
+  <!-- 9-TAB NAVIGATION BAR -->
+  <nav class="tab-bar" role="tablist" aria-label="RDMS Dashboard Tabs">
+    <button type="button" role="tab" class="tab-btn" id="tab-btn-setup" data-tab="setup" aria-selected="true">1. Setup</button>
+    <button type="button" role="tab" class="tab-btn" id="tab-btn-status" data-tab="status" aria-selected="false">2. Robot Status</button>
+    <button type="button" role="tab" class="tab-btn" id="tab-btn-motor" data-tab="motor" aria-selected="false">3. Motor &amp; Mechanical</button>
+    <button type="button" role="tab" class="tab-btn" id="tab-btn-controller" data-tab="controller" aria-selected="false">4. RC Controller</button>
+    <button type="button" role="tab" class="tab-btn" id="tab-btn-gpio" data-tab="gpio" aria-selected="false">5. GPIO &amp; Actuators</button>
+    <button type="button" role="tab" class="tab-btn" id="tab-btn-sensors" data-tab="sensors" aria-selected="false">6. Sensors &amp; Positioning</button>
+    <button type="button" role="tab" class="tab-btn" id="tab-btn-slam" data-tab="slam" aria-selected="false">7. SLAM &amp; Navigation</button>
+    <button type="button" role="tab" class="tab-btn" id="tab-btn-vslam" data-tab="vslam" aria-selected="false">8. VSLAM</button>
+    <button type="button" role="tab" class="tab-btn" id="tab-btn-diagnostics" data-tab="diagnostics" aria-selected="false">9. Diagnostics &amp; ROS 2</button>
+  </nav>
+
+  <main class="main-wrap">
+    <!-- ==================== TAB 1: SETUP ==================== -->
+    <section role="tabpanel" id="panel-setup" aria-labelledby="tab-btn-setup">
+      <div class="panel-inner">
+        <div class="grid-2">
+          <!-- Laptop Configuration -->
+          <div class="card">
+            <div class="card-header">
+              <h2>Student Laptop Configuration</h2>
+              <button type="button" class="btn" id="btn-refresh-laptop">Refresh</button>
+            </div>
+            <div class="grid-2" id="laptop-kpis">
+              <div class="kpi"><div class="kpi-label">OS / Arch</div><div class="kpi-value" style="font-size:14px" id="lap-os">—</div></div>
+              <div class="kpi"><div class="kpi-label">ROS 2 / RMW</div><div class="kpi-value" style="font-size:14px" id="lap-ros">—</div></div>
+              <div class="kpi"><div class="kpi-label">Wi-Fi / Ethernet</div><div class="kpi-value" style="font-size:13px" id="lap-net">—</div></div>
+              <div class="kpi"><div class="kpi-label">Storage / Input Group</div><div class="kpi-value" style="font-size:13px" id="lap-disk">—</div></div>
+            </div>
+            <div class="table-wrapper" style="margin-top:10px; max-height:140px;">
+              <table>
+                <thead><tr><th>Interface</th><th>State</th><th>IPv4</th></tr></thead>
+                <tbody id="lap-ifaces-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Robot Connection & Secure Credentials -->
+          <div class="card">
+            <div class="card-header">
+              <h2>Robot SSH Connection &amp; Discovery</h2>
+              <span class="badge pending" id="badge-ssh-state">Not Tested</span>
+            </div>
+            <div class="form-grid">
+              <div class="field"><label for="inp-robot-ip">Robot IP</label><input type="text" id="inp-robot-ip" value="172.22.11.2"></div>
+              <div class="field"><label for="inp-robot-user">SSH Username</label><input type="text" id="inp-robot-user" value="vmx"></div>
+              <div class="field"><label for="inp-robot-pass">SSH Password (optional if key works)</label><input type="password" id="inp-robot-pass" placeholder="Never saved in plaintext" autocomplete="off"></div>
+            </div>
+            <div style="margin-top:8px; display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+              <label style="font-size:12px;"><input type="checkbox" id="chk-save-keyring"> Save password in OS Keyring</label>
+              <span class="muted" id="keyring-hint">SSH keys checked automatically</span>
+            </div>
+            <div class="btn-row" style="margin-top:10px;">
+              <button type="button" class="btn btn-primary" id="btn-test-ssh">Test &amp; Connect SSH</button>
+              <button type="button" class="btn" id="btn-auto-discover">Auto-Detect Robot</button>
+              <button type="button" class="btn" id="btn-inspect-robot">Inspect Robot</button>
+              <button type="button" class="btn btn-danger" id="btn-forget-creds">Forget Credentials</button>
+            </div>
+            <div id="discover-results" class="muted" style="margin-top:10px;"></div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <!-- Robot Inspection & Clock Sync -->
+          <div class="card">
+            <div class="card-header">
+              <h2>Robot Inspection &amp; Clock Sync</h2>
+              <button type="button" class="btn btn-warn" id="btn-sync-clock">Sync Robot Clock (UTC)</button>
+            </div>
+            <div id="robot-inspect-grid" class="grid-2">
+              <div class="kpi"><div class="kpi-label">Hardware Model</div><div class="kpi-value" style="font-size:13px" id="rob-model">Click Inspect Robot</div></div>
+              <div class="kpi"><div class="kpi-label">OS / Arch / Python</div><div class="kpi-value" style="font-size:13px" id="rob-os">—</div></div>
+              <div class="kpi"><div class="kpi-label">VMX HAL &amp; Studica WS</div><div class="kpi-value" style="font-size:13px" id="rob-hal">—</div></div>
+              <div class="kpi"><div class="kpi-label">Storage / Clock Drift</div><div class="kpi-value" style="font-size:13px" id="rob-disk">—</div></div>
+            </div>
+            <div id="rob-usb-list" class="muted" style="margin-top:10px;"></div>
+          </div>
+
+          <!-- Network Profiles & Git Sync -->
+          <div class="card">
+            <div class="card-header">
+              <h2>Network Profile &amp; MacBook Git Sync</h2>
+              <span class="badge ok" id="badge-active-profile">development</span>
+            </div>
+            <div class="form-grid">
+              <div class="field">
+                <label for="sel-net-profile">Active Network Profile (CycloneDDS)</label>
+                <select id="sel-net-profile">
+                  <option value="development">Development Mode (Ethernet 172.22.11.2 + Wi-Fi MacBook)</option>
+                  <option value="competition">Competition Mode (Robot Hotspot vmx-1234 / 10.12.34.2)</option>
+                </select>
+              </div>
+            </div>
+            <div class="btn-row" style="margin-top:10px;">
+              <button type="button" class="btn btn-primary" id="btn-preview-profile">Preview &amp; Switch Profile</button>
+              <button type="button" class="btn" id="btn-ping-robot">Ping Robot</button>
+              <button type="button" class="btn" id="btn-git-status">Check Git Sync</button>
+              <button type="button" class="btn btn-ok" id="btn-git-pull">Safe Pull from MacBook</button>
+            </div>
+            <div id="git-sync-info" class="alert info" style="margin-top:10px;">Git sync ready. Works offline when switched to robot hotspot.</div>
+          </div>
+        </div>
+
+        <!-- Installation Controls & Live Progress -->
+        <div class="card">
+          <div class="card-header">
+            <h2>Deployment &amp; Installation Controls (Online / Offline)</h2>
+            <span class="muted" id="install-task-label">Idle</span>
+          </div>
+          <div class="form-grid">
+            <div class="field">
+              <label for="sel-install-mode">Installer Mode</label>
+              <select id="sel-install-mode">
+                <option value="offline">Offline (Bundled Wheels — Zero Robot Internet)</option>
+                <option value="online">Online (Download Missing Deps on Laptop)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="sel-install-target">Deployment Target</label>
+              <select id="sel-install-target">
+                <option value="robot">Robot Only (Transfer via SSH)</option>
+                <option value="laptop">Student Laptop Only</option>
+                <option value="both">Both Laptop &amp; Robot</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="sel-ws-action">Workspace Guard Policy</label>
+              <select id="sel-ws-action">
+                <option value="preserve">Option B — Preserve Workspace (Recommended)</option>
+                <option value="clean">Option A — Clean Installation (Backup + Confirm)</option>
+              </select>
+            </div>
+          </div>
+          <div class="btn-row" style="margin-top:10px;">
+            <button type="button" class="btn btn-primary" id="btn-run-install">Run Deployment</button>
+            <button type="button" class="btn btn-warn" id="btn-open-robot-wizard">Robot Clean &amp; Fresh Setup Wizard...</button>
+            <button type="button" class="btn" id="btn-verify-install">Verify Installation</button>
+            <button type="button" class="btn btn-ok" id="btn-gen-push-configs">Generate &amp; Push ROS 2 Configs</button>
+          </div>
+          <div style="margin-top:12px;">
+            <div class="progress-track"><div class="progress-fill" id="install-progress-fill"></div></div>
+          </div>
+          <div class="console" id="install-console" style="margin-top:10px;">[SYSTEM] Ready. Logs tag [LAPTOP] and [ROBOT] separately.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: ROBOT STATUS ==================== -->
+    <section role="tabpanel" id="panel-status" aria-labelledby="tab-btn-status" hidden>
+      <div class="panel-inner">
+        <div id="status-error-banner" class="alert danger" hidden></div>
+        <div class="grid-4">
+          <div class="kpi"><div class="kpi-label">Robot CPU Load</div><div class="kpi-value" id="st-cpu">—</div></div>
+          <div class="kpi"><div class="kpi-label">Robot RAM Usage</div><div class="kpi-value" id="st-ram">—</div></div>
+          <div class="kpi"><div class="kpi-label">SoC Temperature</div><div class="kpi-value" id="st-temp">—</div></div>
+          <div class="kpi"><div class="kpi-label">Battery (VMX 12V NiMH)</div><div class="kpi-value" id="st-batt">—</div></div>
+        </div>
+        <div class="grid-4">
+          <div class="kpi"><div class="kpi-label">Storage Free</div><div class="kpi-value" id="st-disk">—</div></div>
+          <div class="kpi"><div class="kpi-label">Odometry Pose (X, Y)</div><div class="kpi-value" id="st-odom" style="font-size:15px">—</div></div>
+          <div class="kpi"><div class="kpi-label">NavX IMU Yaw</div><div class="kpi-value" id="st-imu">—</div></div>
+          <div class="kpi"><div class="kpi-label">LiDAR Min Obstacle</div><div class="kpi-value" id="st-lidar">—</div></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Robot Core Stack &amp; ROS 2 Status Controls</h2>
+            <div class="btn-row">
+              <button type="button" class="btn btn-ok" data-robot-ctl="start-core">Start Studica Core</button>
+              <button type="button" class="btn btn-danger" data-robot-ctl="stop-all">Stop All Robot Nodes</button>
+            </div>
+          </div>
+          <div class="btn-row">
+            <button type="button" class="btn btn-primary" id="btn-st-refresh">Refresh Status</button>
+            <button type="button" class="btn" id="btn-st-nodes">Show Running ROS 2 Nodes</button>
+            <button type="button" class="btn" id="btn-st-ros">Read ROS 2 Status</button>
+            <button type="button" class="btn" id="btn-st-topics">Show ROS 2 Topics</button>
+            <button type="button" class="btn" id="btn-st-services">Show ROS 2 Services</button>
+            <button type="button" class="btn" id="btn-st-logs">View Logs</button>
+          </div>
+          <div class="console" id="status-output" style="margin-top:12px;">Click any inspection button above to query live robot &amp; ROS 2 status.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: MOTOR & MECHANICAL ==================== -->
+    <section role="tabpanel" id="panel-motor" aria-labelledby="tab-btn-motor" hidden>
+      <div class="panel-inner">
+        <div class="grid-2">
+          <!-- Group A: Motor Control -->
+          <div class="card">
+            <div class="card-header">
+              <h2>A. Studica Titan Motor Control (CAN ID 42)</h2>
+              <button type="button" class="btn btn-danger" id="btn-motor-stop-all">STOP ALL MOTORS</button>
+            </div>
+            <div class="alert warn" style="margin-bottom:10px;">
+              <strong>Safety Notice:</strong> Elevate robot chassis (wheels off ground) before running any motor test. Tests are bounded to &le; 3.0s and &le; 60% duty.
+            </div>
+            <div class="form-grid">
+              <div class="field">
+                <label for="sel-motor-ch">Select Titan Channel</label>
+                <select id="sel-motor-ch">
+                  <option value="0">M0 — Left Drive Motor (Installed)</option>
+                  <option value="1">M1 — Right Drive Motor (Installed)</option>
+                  <option value="2">M2 — Auxiliary (Pending Hardware)</option>
+                  <option value="3">M3 — Auxiliary (Pending Hardware)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="rng-motor-speed">Test Duty Speed: <span id="lbl-motor-speed">0.25</span></label>
+                <input type="range" id="rng-motor-speed" min="0.10" max="0.60" step="0.05" value="0.25">
+              </div>
+              <div class="field">
+                <label for="inp-motor-dur">Pulse Duration (s, max 3.0)</label>
+                <input type="number" id="inp-motor-dur" min="0.2" max="3.0" step="0.2" value="0.8">
+              </div>
+            </div>
+            <div class="btn-row" style="margin-top:10px;">
+              <button type="button" class="btn btn-primary" id="btn-motor-fwd">Test Forward</button>
+              <button type="button" class="btn" id="btn-motor-rev">Test Reverse</button>
+              <button type="button" class="btn btn-danger" id="btn-motor-stop">Stop</button>
+            </div>
+            <div class="table-wrapper" style="margin-top:12px;">
+              <table>
+                <thead><tr><th>Channel</th><th>Role</th><th>Encoder (m)</th><th>RPM</th><th>Status</th></tr></thead>
+                <tbody id="motor-telemetry-body"></tbody>
+              </table>
+            </div>
+            <div style="margin-top:12px;" class="alert info">
+              <strong>Servos / Elevator / Gripper:</strong> Interface supported in <code>studica_control</code>, currently marked <span class="badge pending">Pending Hardware Integration</span> (not physically wired).
+            </div>
+          </div>
+
+          <!-- Group B: Mechanical Configuration -->
+          <div class="card">
+            <div class="card-header">
+              <h2>B. Mechanical Geometry Configuration</h2>
+              <div class="btn-row">
+                <select id="sel-mech-unit" style="width:auto;">
+                  <option value="mm">Units: mm</option>
+                  <option value="cm">Units: cm</option>
+                  <option value="m">Units: m</option>
+                </select>
+                <button type="button" class="btn btn-primary" id="btn-save-mech">Validate &amp; Save YAML</button>
+              </div>
+            </div>
+            <div class="form-grid">
+              <div class="field">
+                <label for="sel-drive-type">Robot Drive Configuration</label>
+                <select id="sel-drive-type">
+                  <option value="2wd_diff">Two-Wheel Differential Drive (2WD)</option>
+                  <option value="4wd_diff">Four-Wheel Differential Drive (4WD)</option>
+                  <option value="4wd_mecanum">Four-Wheel Mecanum Drive</option>
+                  <option value="3wd_omni">Three-Wheel Omnidirectional (Kiwi)</option>
+                </select>
+              </div>
+              <div class="field"><label for="inp-wheel-dia">Wheel Diameter (<span class="u-lbl">mm</span>)</label><input type="number" step="any" id="inp-wheel-dia"></div>
+              <div class="field" id="fld-track"><label for="inp-track-w">Track Width (<span class="u-lbl">mm</span>)</label><input type="number" step="any" id="inp-track-w"></div>
+              <div class="field" id="fld-wheelbase"><label for="inp-wheelbase">Wheelbase (<span class="u-lbl">mm</span>)</label><input type="number" step="any" id="inp-wheelbase"></div>
+              <div class="field" id="fld-omni-r" hidden><label for="inp-omni-r">Center-to-Wheel Radius (<span class="u-lbl">mm</span>)</label><input type="number" step="any" id="inp-omni-r"></div>
+              <div class="field"><label for="inp-chassis-l">Chassis Length (<span class="u-lbl">mm</span>)</label><input type="number" step="any" id="inp-chassis-l"></div>
+              <div class="field"><label for="inp-chassis-w">Chassis Width (<span class="u-lbl">mm</span>)</label><input type="number" step="any" id="inp-chassis-w"></div>
+              <div class="field"><label for="inp-chassis-h">Chassis Height (<span class="u-lbl">mm</span>)</label><input type="number" step="any" id="inp-chassis-h"></div>
+              <div class="field"><label for="inp-gear-ratio">Gearbox Ratio (:1)</label><input type="number" step="any" id="inp-gear-ratio"></div>
+              <div class="field"><label for="inp-dist-tick">Encoder Dist/Tick (m)</label><input type="number" step="any" id="inp-dist-tick"></div>
+              <div class="field"><label for="inp-chain-l">Chain/Belt/Rack Length (<span class="u-lbl">mm</span>)</label><input type="number" step="any" id="inp-chain-l"></div>
+            </div>
+            <div style="margin-top:12px;">
+              <canvas id="canvas-mech-2d" class="viz-canvas" width="560" height="270"></canvas>
+              <div class="muted" style="margin-top:4px;">Top-view kinematic geometry (+X forward, +Y left). Separated strictly from sensor mounting (Tab 6).</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: RC CONTROLLER ==================== -->
+    <section role="tabpanel" id="panel-controller" aria-labelledby="tab-btn-controller" hidden>
+      <div class="panel-inner">
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header">
+              <h2>Detected USB / Wireless Controller</h2>
+              <div class="btn-row">
+                <button type="button" class="btn" id="btn-scan-ctrl">Rescan Linux Input</button>
+                <button type="button" class="btn btn-warn" id="btn-toggle-teleop">Enable Teleoperation</button>
+              </div>
+            </div>
+            <div id="ctrl-status-alert" class="alert info">Scanning /dev/input/event* and /dev/input/js*...</div>
+            <div id="ctrl-svg-wrap" style="margin-top:12px;"></div>
+            <div class="grid-3" style="margin-top:10px;">
+              <div class="kpi"><div class="kpi-label">Cmd Linear X</div><div class="kpi-value" id="ctrl-vx">0.00 m/s</div></div>
+              <div class="kpi"><div class="kpi-label">Cmd Linear Y</div><div class="kpi-value" id="ctrl-vy">0.00 m/s</div></div>
+              <div class="kpi"><div class="kpi-label">Cmd Angular Z</div><div class="kpi-value" id="ctrl-wz">0.00 r/s</div></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2>Axis &amp; Button Mapping Profile</h2>
+              <button type="button" class="btn btn-primary" id="btn-save-ctrl">Save Profile</button>
+            </div>
+            <div class="alert warn" style="margin-bottom:10px;">
+              <strong>Safety Rule:</strong> Auto-discovery never starts robot motion. Dead-man button must be held and controller disconnect triggers an immediate safe stop.
+            </div>
+            <div class="form-grid">
+              <div class="field"><label for="inp-ctrl-dz">Deadzone (0.0–0.4)</label><input type="number" step="0.01" id="inp-ctrl-dz" value="0.08"></div>
+              <div class="field"><label for="inp-ctrl-vnorm">Normal Linear (m/s)</label><input type="number" step="0.05" id="inp-ctrl-vnorm" value="0.35"></div>
+              <div class="field"><label for="inp-ctrl-vturb">Turbo Linear (m/s)</label><input type="number" step="0.05" id="inp-ctrl-vturb" value="0.55"></div>
+              <div class="field"><label for="inp-ctrl-wnorm">Normal Angular (rad/s)</label><input type="number" step="0.1" id="inp-ctrl-wnorm" value="1.4"></div>
+              <div class="field"><label for="inp-ax-x">Linear X Axis Index</label><input type="number" id="inp-ax-x" value="1"></div>
+              <div class="field"><label for="inp-ax-z">Angular Z Axis Index</label><input type="number" id="inp-ax-z" value="0"></div>
+              <div class="field"><label for="inp-btn-dm">Dead-Man Button Index</label><input type="number" id="inp-btn-dm" value="4"></div>
+              <div class="field"><label for="inp-btn-es">E-Stop Button Index</label><input type="number" id="inp-btn-es" value="1"></div>
+            </div>
+            <div id="ctrl-live-raw" class="console" style="height:120px; margin-top:12px;">Waiting for controller events...</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 5: GPIO & ACTUATORS ==================== -->
+    <section role="tabpanel" id="panel-gpio" aria-labelledby="tab-btn-gpio" hidden>
+      <div class="panel-inner">
+        <div class="alert warn">
+          <strong>VMX Hardware Interface Policy:</strong> All pins map to Studica VMX-pi HAL channels (HiCurrDIO / FlexDIO / CAN Titan) via <code>studica_control</code> — never guessed Raspberry Pi GPIO numbers. Channel 8 E-Stop is <strong>signal-only</strong> (triggers software interlock → Titan disable).
+        </div>
+        <div class="grid-3">
+          <div class="card">
+            <div class="card-header"><h2>Digital Outputs</h2></div>
+            <div class="table-wrapper">
+              <table>
+                <thead><tr><th>Device</th><th>VMX Ch</th><th>State</th><th>Control</th></tr></thead>
+                <tbody id="gpio-outputs-body"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-header"><h2>Digital Inputs</h2></div>
+            <div class="table-wrapper">
+              <table>
+                <thead><tr><th>Sensor / Input</th><th>VMX Ch</th><th>Status</th><th>Reading</th></tr></thead>
+                <tbody id="gpio-inputs-body"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-header"><h2>Actuators</h2></div>
+            <div class="table-wrapper">
+              <table>
+                <thead><tr><th>Actuator</th><th>Interface</th><th>Availability</th></tr></thead>
+                <tbody id="gpio-actuators-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 6: SENSORS & SENSOR POSITIONING ==================== -->
+    <section role="tabpanel" id="panel-sensors" aria-labelledby="tab-btn-sensors" hidden>
+      <div class="panel-inner">
+        <div class="card">
+          <div class="card-header">
+            <h2>Detected Hardware Sensors &amp; ROS 2 Topics</h2>
+            <button type="button" class="btn" id="btn-refresh-sensors">Refresh Sensors</button>
+          </div>
+          <div class="table-wrapper">
+            <table>
+              <thead><tr><th>Sensor</th><th>Driver / Node</th><th>TF Frame</th><th>Topics</th><th>Status</th></tr></thead>
+              <tbody id="sensors-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header">
+              <h2>Sensor Mounting Extrinsics (REP-103 TF)</h2>
+              <button type="button" class="btn btn-primary" id="btn-save-sensors">Save &amp; Update TF</button>
+            </div>
+            <div class="alert info" style="margin-bottom:10px;">
+              Mounting position relative to <code>base_link</code> (+X forward, +Y left, +Z up). Distinct from intrinsic sensor calibration.
+            </div>
+            <div class="field" style="margin-bottom:10px;">
+              <label for="sel-sensor-key">Select Sensor to Position</label>
+              <select id="sel-sensor-key">
+                <option value="lidar_main">Studica 360 LiDAR (laser_frame)</option>
+                <option value="depth_camera_front">Orbbec Gemini E 3D Camera (camera_link)</option>
+                <option value="imu_onboard">VMX NavX 9-Axis IMU (imu_link)</option>
+              </select>
+            </div>
+            <div class="form-grid">
+              <div class="field"><label for="inp-s-x">X (m)</label><input type="number" step="0.005" id="inp-s-x"></div>
+              <div class="field"><label for="inp-s-y">Y (m)</label><input type="number" step="0.005" id="inp-s-y"></div>
+              <div class="field"><label for="inp-s-z">Z (m)</label><input type="number" step="0.005" id="inp-s-z"></div>
+              <div class="field"><label for="inp-s-r">Roll (deg)</label><input type="number" step="1" id="inp-s-r"></div>
+              <div class="field"><label for="inp-s-p">Pitch (deg)</label><input type="number" step="1" id="inp-s-p"></div>
+              <div class="field"><label for="inp-s-yaw">Yaw (deg)</label><input type="number" step="1" id="inp-s-yaw"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2>3D Robot &amp; Sensor Extrinsics View</h2>
+              <span class="muted">Drag to orbit 3D view</span>
+            </div>
+            <canvas id="canvas-sensor-3d" class="viz-canvas" width="560" height="310"></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 7: SLAM, MAPPING & NAVIGATION ==================== -->
+    <section role="tabpanel" id="panel-slam" aria-labelledby="tab-btn-slam" hidden>
+      <div class="panel-inner">
+        <div class="grid-3">
+          <div class="card">
+            <div class="card-header"><h2>A. SLAM Readiness</h2></div>
+            <div id="slam-readiness" class="muted">Loading ROS 2 SLAM packages...</div>
+            <div class="btn-row" style="margin-top:12px;">
+              <button type="button" class="btn btn-ok" data-robot-ctl="start-lidar">Start LiDAR</button>
+              <button type="button" class="btn btn-primary" data-robot-ctl="start-slam">Start 2D SLAM</button>
+              <button type="button" class="btn btn-danger" data-robot-ctl="stop-slam">Stop SLAM</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><h2>C &amp; D. Localization &amp; Navigation</h2></div>
+            <div class="grid-2" style="margin-bottom:10px;">
+              <div class="kpi"><div class="kpi-label">Robot Pose X / Y</div><div class="kpi-value" style="font-size:14px" id="nav-pose-xy">0.00, 0.00 m</div></div>
+              <div class="kpi"><div class="kpi-label">Heading Yaw</div><div class="kpi-value" style="font-size:14px" id="nav-pose-yaw">0.0&deg;</div></div>
+            </div>
+            <div class="form-grid">
+              <div class="field"><label for="inp-goal-x">Goal X (m)</label><input type="number" step="0.1" id="inp-goal-x" value="1.0"></div>
+              <div class="field"><label for="inp-goal-y">Goal Y (m)</label><input type="number" step="0.1" id="inp-goal-y" value="0.0"></div>
+              <div class="field"><label for="inp-goal-yaw">Yaw (deg)</label><input type="number" step="5" id="inp-goal-yaw" value="0"></div>
+            </div>
+            <div class="btn-row" style="margin-top:10px;">
+              <button type="button" class="btn btn-ok" data-robot-ctl="start-nav2">Start Nav2</button>
+              <button type="button" class="btn btn-primary" id="btn-send-goal">Send Goal (Confirm)</button>
+              <button type="button" class="btn btn-danger" data-robot-ctl="stop-nav2">Cancel / Stop Nav2</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><h2>E. Motion Planner &amp; Saved Maps</h2></div>
+            <div class="muted" style="margin-bottom:8px;">Global: <code>NavfnPlanner (A*)</code> • Local: <code>DWBLocalPlanner</code> (derived from <code>mechanical.yaml</code>).</div>
+            <div class="btn-row" style="margin-bottom:10px;">
+              <input type="text" id="inp-map-name" placeholder="worldskills_arena_01" style="flex:1;">
+              <button type="button" class="btn btn-primary" id="btn-save-map">Save Map</button>
+            </div>
+            <div class="table-wrapper" style="max-height:130px;">
+              <table>
+                <thead><tr><th>Map Name</th><th>Size</th><th>Modified</th></tr></thead>
+                <tbody id="saved-maps-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>B. Live 2D Occupancy Grid &amp; LiDAR Scan</h2>
+            <span class="muted">Click map canvas to populate navigation goal coordinates</span>
+          </div>
+          <canvas id="canvas-slam-map" class="viz-canvas" width="1180" height="360"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 8: VSLAM ==================== -->
+    <section role="tabpanel" id="panel-vslam" aria-labelledby="tab-btn-vslam" hidden>
+      <div class="panel-inner">
+        <div class="alert info" id="vslam-arch-banner">
+          <strong>Distributed Compute Architecture:</strong> VMX Raspberry Pi 4 (3.7 GiB RAM) streams Orbbec Gemini E RGB-D frames while the Student Laptop (Intel i7-1265U, 15 GiB RAM) executes <code>rtabmap_slam</code> / <code>rtabmap_odom</code>. Mutually exclusive with 2D LiDAR SLAM.
+        </div>
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header">
+              <h2>Orbbec Gemini E 3D Camera &amp; VSLAM Control</h2>
+              <span class="badge pending" id="badge-vslam-cam">Checking Camera</span>
+            </div>
+            <div class="grid-2" style="margin-bottom:12px;">
+              <div class="kpi"><div class="kpi-label">Camera Model</div><div class="kpi-value" style="font-size:13px" id="vslam-cam-model">Orbbec Gemini E</div></div>
+              <div class="kpi"><div class="kpi-label">Camera TF Frame</div><div class="kpi-value" style="font-size:13px" id="vslam-cam-frame">camera_link</div></div>
+              <div class="kpi"><div class="kpi-label">Laptop RTAB-Map</div><div class="kpi-value" style="font-size:13px" id="vslam-rtab-pkgs">—</div></div>
+              <div class="kpi"><div class="kpi-label">VSLAM Tracking</div><div class="kpi-value" style="font-size:13px" id="vslam-tracking">STOPPED</div></div>
+            </div>
+            <div class="btn-row">
+              <button type="button" class="btn btn-ok" data-robot-ctl="start-camera">1. Start Orbbec Camera (Robot)</button>
+              <button type="button" class="btn btn-primary" id="btn-vslam-start">2. Start RTAB-Map (Laptop)</button>
+              <button type="button" class="btn btn-danger" id="btn-vslam-stop">Stop VSLAM</button>
+              <button type="button" class="btn" data-robot-ctl="stop-camera">Stop Camera</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><h2>VSLAM Camera Topics &amp; Extrinsics Verification</h2></div>
+            <div class="table-wrapper">
+              <table>
+                <thead><tr><th>Stream</th><th>ROS 2 Topic</th><th>Purpose</th></tr></thead>
+                <tbody>
+                  <tr><td>RGB Image</td><td><code>/camera/color/image_raw</code></td><td>Visual feature extraction &amp; loop closure</td></tr>
+                  <tr><td>Depth Map</td><td><code>/camera/depth/image_raw</code></td><td>Metric 3D depth estimation (Orbbec IR)</td></tr>
+                  <tr><td>Camera Info</td><td><code>/camera/color/camera_info</code></td><td>Intrinsic calibration matrix</td></tr>
+                  <tr><td>Point Cloud</td><td><code>/camera/depth/points</code></td><td>3D map reconstruction (offloaded)</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 9: DIAGNOSTICS & ROS 2 MONITOR ==================== -->
+    <section role="tabpanel" id="panel-diagnostics" aria-labelledby="tab-btn-diagnostics" hidden>
+      <div class="panel-inner">
+        <div class="card">
+          <div class="card-header">
+            <h2>Diagnostics &amp; ROS 2 Graph Inspector</h2>
+            <div class="btn-row">
+              <button type="button" class="btn btn-primary" id="btn-diag-refresh">Refresh ROS 2 Graph</button>
+              <a class="btn btn-ok" href="/api/v1/diagnostics/export" download="rdms_diagnostics_report.json">Export Complete Diagnostics Report</a>
+            </div>
+          </div>
+          <div class="grid-3">
+            <div>
+              <h3>Running Nodes (<span id="cnt-nodes">0</span>)</h3>
+              <div class="console" id="diag-nodes" style="height:180px;">—</div>
+            </div>
+            <div>
+              <h3>Topics &amp; Types (<span id="cnt-topics">0</span>)</h3>
+              <div class="console" id="diag-topics" style="height:180px;">—</div>
+            </div>
+            <div>
+              <h3>Services &amp; Actions (<span id="cnt-services">0</span>)</h3>
+              <div class="console" id="diag-services" style="height:180px;">—</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>RDMS System &amp; Robot Audit Logs</h2>
+            <button type="button" class="btn" id="btn-diag-logs">Reload Logs</button>
+          </div>
+          <div class="console" id="diag-logs" style="height:220px;">Loading logs...</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ROBOT CLEAN & FRESH INSTALLATION WIZARD MODAL (Tab 1) -->
+  <dialog id="robot-fresh-dialog" aria-labelledby="robot-fresh-title">
+    <h1 id="robot-fresh-title">Robot Clean &amp; Fresh Installation Wizard</h1>
+    <div class="alert warn" style="margin-bottom:12px;">
+      <strong>Safe Overlay Policy:</strong> Creates a timestamped backup of <code>/home/vmx/RDMS_Workspace</code> in <code>/home/vmx/RDMS_Backups/</code> before wiping and reinstalling fresh. Official VMX OS, VMX HAL (<code>/usr/local/lib/vmxpi</code>), and <code>~/studica_ws</code> are <strong>never modified</strong>.
+    </div>
+    <div class="form-grid" style="margin-bottom:10px;">
+      <div class="field"><label for="wiz-robot-ip">Robot IP Address</label><input type="text" id="wiz-robot-ip" value="172.22.11.2"></div>
+      <div class="field"><label for="wiz-robot-user">Robot SSH Username</label><input type="text" id="wiz-robot-user" value="vmx"></div>
+      <div class="field">
+        <label for="wiz-mode">Package Source Mode</label>
+        <select id="wiz-mode">
+          <option value="offline">Offline ARM64 Bundle (Zero Robot Internet)</option>
+          <option value="online">Online (Laptop Downloads ARM64 Wheels &amp; Transfers)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="wiz-action">Robot Workspace Action</label>
+        <select id="wiz-action">
+          <option value="clean">Option A — Clear &amp; Fresh Install (Backup First)</option>
+          <option value="preserve">Option B — Preserve Student Configs &amp; Update</option>
+        </select>
+      </div>
+    </div>
+    <div id="wiz-robot-status" class="alert info" style="margin-bottom:10px;">
+      Target path: <code>/home/vmx/RDMS_Workspace</code> • Backup destination: <code>/home/vmx/RDMS_Backups/rdms_backup_*.tar.gz</code>
+    </div>
+    <div style="display:flex; flex-direction:column; gap:6px; font-size:12.5px;">
+      <label><input type="checkbox" id="wiz-chk-confirm"> <strong>I confirm</strong> backing up and replacing <code>/home/vmx/RDMS_Workspace</code> on the robot (no motors will spin).</label>
+      <label><input type="checkbox" id="wiz-chk-clock" checked> Automatically synchronize robot UTC clock from laptop after install (fixes TF2 drift).</label>
+      <label><input type="checkbox" id="wiz-chk-configs" checked> Automatically generate and push validated ROS 2 configs (<code>studica_params.yaml</code>, <code>ydlidar_params.yaml</code>, <code>robot.urdf</code>).</label>
+    </div>
+    <div class="dialog-actions">
+      <button type="button" class="btn" id="wiz-btn-cancel" autofocus>Cancel</button>
+      <button type="button" class="btn btn-danger" id="wiz-btn-start">Start Robot Setup</button>
+    </div>
+  </dialog>
+
+  <!-- NATIVE MODAL CONFIRMATION DIALOG (Modern Web Guidance) -->
+  <dialog id="confirm-dialog" aria-labelledby="confirm-dialog-title">
+    <h1 id="confirm-dialog-title">Confirm Action</h1>
+    <div id="confirm-dialog-body"></div>
+    <pre id="confirm-dialog-pre" hidden></pre>
+    <form method="dialog" class="dialog-actions">
+      <button type="submit" value="cancel" class="btn" autofocus>Cancel</button>
+      <button type="submit" value="confirm" class="btn btn-primary" id="confirm-dialog-ok">Confirm</button>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="/static/js/visualizers.js"></script>
+  <script src="/static/js/app.js"></script>
+</body>
+</html>

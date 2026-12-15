@@ -82,6 +82,10 @@ def build_offline_release(
         PROJECT_ROOT / "installers/common/install_rdms.sh",
         staging / "installers/common/install_rdms.sh",
     )
+    shutil.copy2(
+        PROJECT_ROOT / "installers/common/deploy_student_laptop.sh",
+        staging / "installers/common/deploy_student_laptop.sh",
+    )
 
     laptop_wheels_dir = staging / "packages/laptop_x86_64/wheels"
     robot_wheels_dir = staging / "packages/robot_aarch64/wheels"
