@@ -37,7 +37,9 @@ Setup automatically creates **three Ubuntu Desktop shortcuts**:
 | [INSTALLATION_GUIDE.md](INSTALLATION_GUIDE.md) | Complete step-by-step setup tutorial (`.deb`, `.zip`, fresh laptop prerequisites, desktop shortcuts) |
 | [OFFLINE_INSTALLATION_GUIDE.md](OFFLINE_INSTALLATION_GUIDE.md) | Air-gapped `x86_64` + `aarch64` installation, SHA-256 verification & Workspace Guard |
 | [ROBOT_DEPLOYMENT_GUIDE.md](ROBOT_DEPLOYMENT_GUIDE.md) | Tab 1 **Robot Clean & Fresh Setup Wizard**, CLI SSH transfer, `rdms_robot_ctl.sh` |
-| [DASHBOARD_USER_GUIDE.md](DASHBOARD_USER_GUIDE.md) | Complete 9-tab visual tutorial with **12 labeled screenshots** & **10 HD MP4 demo videos** |
+| [TUTORIAL_STANDALONE_DASHBOARD.md](TUTORIAL_STANDALONE_DASHBOARD.md) | **Full-Screen 2-Step-Per-Screen Click Tutorial (Standalone Edition):** 10 screens (20 steps) with mouse pointers + Square, LiDAR Avoidance, SLAM/Nav2 & RViz2 examples |
+| [TUTORIAL_VSCODE_AND_PYTHON_API.md](TUTORIAL_VSCODE_AND_PYTHON_API.md) | **Full-Screen 2-Step-Per-Screen Click Tutorial (VS Code + `rdms_api` Edition):** 8 screens (16 steps) with mouse pointers + Robot & Laptop ROS 2 workflows |
+| [DASHBOARD_USER_GUIDE.md](DASHBOARD_USER_GUIDE.md) | Complete 9-tab visual reference with **12 labeled screenshots** & **10 HD MP4 demo videos** |
 | [docs/dashboard/VSCODE_EXTENSION_GUIDE.md](docs/dashboard/VSCODE_EXTENSION_GUIDE.md) | **v1.6:** VS Code Robotics Studio, Copilot + ROS + C/C++ setup, and embedded RDMS `.vsix` extension |
 | [docs/software/PYTHON_API_GUIDE.md](docs/software/PYTHON_API_GUIDE.md) | **v1.6:** Complete `rdms_api` Python SDK guide (Config, Drive, Sensors, 2D SLAM, Nav2 & 3D VSLAM) |
 | [NETWORK_CONFIGURATION.md](NETWORK_CONFIGURATION.md) | Development Ethernet vs. Competition `vmx-1234` Hotspot, CycloneDDS & MacBook Git sync |

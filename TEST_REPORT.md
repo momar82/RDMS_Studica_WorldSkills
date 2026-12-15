@@ -9,9 +9,9 @@
 
 ---
 
-## 1. Passed Software & Integration Tests (22 / 22 Pytest Passed on Ubuntu 22.04 + ROS 2 Humble)
+## 1. Passed Software & Integration Tests (23 / 23 Pytest Passed on Ubuntu 22.04 + ROS 2 Humble)
 
-Executed via `~/RDMS_Workspace/bin/rdms-python -m pytest -v tests/unit tests/integration` (`22 passed in 4.26s`, 0 skipped):
+Executed via `~/RDMS_Workspace/bin/rdms-python -m pytest -v tests/unit tests/integration` (`23 passed`, 0 skipped):
 
 | Test Case | Suite | Status |
 | :--- | :--- | :---: |
@@ -32,6 +32,7 @@ Executed via `~/RDMS_Workspace/bin/rdms-python -m pytest -v tests/unit tests/int
 | `test_lidar_sector_clearance_and_unwired_dio_guard` | Unit (`test_rdms_api.py`) | **PASSED** |
 | `test_slam_and_vslam_mutual_exclusion` | Unit (`test_rdms_api.py`) | **PASSED** |
 | `test_vsix_package_integrity_if_built` | Unit (`test_rdms_api.py`) | **PASSED** |
+| `test_lidar_obstacle_avoidance_decision_logic_and_rviz_preset` | Unit (`test_rdms_api.py`) | **PASSED** |
 | `test_root_serves_offline_html_with_all_nine_tabs` | Integration (`test_dashboard_api.py`) | **PASSED** |
 | `test_health_and_estop_safety_interlock` (blocks motor test without confirmation & under E-Stop) | Integration (`test_dashboard_api.py`) | **PASSED** |
 | `test_mechanical_and_sensor_separation_and_ros_generation` (validates & rejects invalid drive type, generates 5 ROS 2 files) | Integration (`test_dashboard_api.py`) | **PASSED** |

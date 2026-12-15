@@ -200,3 +200,48 @@ def test_vsix_package_integrity_if_built() -> None:
         assert "extension/out/extension.js" in names
         assert "extension/out/dashboardPanel.js" in names
         assert "extension/snippets/rdms_python.json" in names
+
+
+def test_lidar_obstacle_avoidance_decision_logic_and_rviz_preset() -> None:
+    import importlib.util
+    import yaml
+
+    project_root = Path(__file__).resolve().parents[2]
+    mod_path = project_root / "rdms_api/examples/06_lidar_obstacle_avoidance.py"
+    spec = importlib.util.spec_from_file_location("example_avoid", mod_path)
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    # Clear path ahead -> cruise forward
+    vx, wz, state = mod.compute_avoidance_command(1.20, 0.80, 0.90)
+    assert vx > 0 and wz == 0.0 and state == "CRUISE_FORWARD"
+
+    # Obstacle ahead, more room on left -> turn left (+wz)
+    vx, wz, state = mod.compute_avoidance_command(0.40, 1.50, 0.45)
+    assert vx == 0.0 and wz > 0 and "LEFT" in state
+
+    # Obstacle ahead, more room on right -> turn right (-wz)
+    vx, wz, state = mod.compute_avoidance_command(0.40, 0.35, 1.80)
+    assert vx == 0.0 and wz < 0 and "RIGHT" in state
+
+    # Boxed in on all sides -> full stop
+    vx, wz, state = mod.compute_avoidance_command(0.20, 0.20, 0.20)
+    assert vx == 0.0 and wz == 0.0 and state == "BOXED_IN_STOP"
+
+    # Verify RViz2 all-sensors preset is valid YAML and includes every confirmed sensor display
+    rviz_path = project_root / "robot/configuration/rdms_all_sensors.rviz"
+    rviz_cfg = yaml.safe_load(rviz_path.read_text(encoding="utf-8"))
+    displays = rviz_cfg["Visualization Manager"]["Displays"]
+    topics = {
+        (d.get("Topic") or {}).get("Value")
+        for d in displays
+        if isinstance(d.get("Topic"), dict)
+    }
+    assert "/scan" in topics
+    assert "/odom" in topics
+    assert "/map" in topics
+    assert "/plan" in topics
+    assert "/camera/color/image_raw" in topics
+    assert "/camera/depth/image_raw" in topics
+    assert "/camera/depth/points" in topics

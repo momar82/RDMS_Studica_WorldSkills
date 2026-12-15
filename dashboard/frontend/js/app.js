@@ -955,7 +955,7 @@
     }
     if (params.get("wizard") === "fresh") {
       setTimeout(() => {
-        const wBtn = $("btn-open-robot-fresh-wizard");
+        const wBtn = $("btn-open-robot-wizard");
         if (wBtn) wBtn.click();
       }, 300);
     }
