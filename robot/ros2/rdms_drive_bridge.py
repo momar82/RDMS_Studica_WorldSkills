@@ -89,6 +89,7 @@ class RDMSDriveBridge(Node):
         self.target_vy = 0.0
         self.target_wz = 0.0
         self.last_cmd_ts = 0.0
+        self.drive_active = False
         self.cur_duties = [0.0, 0.0, 0.0, 0.0]
 
         self.x = 0.0
@@ -135,9 +136,11 @@ class RDMSDriveBridge(Node):
         if bool(msg.data) and not self.hw_estop_active:
             self.sw_estop_active = False
             self.estop_latched = False
+            self._call_titan("enable")
+            self.titan_enabled = True
             self.pub_red_led.publish(Bool(data=False))
             self.pub_green_led.publish(Bool(data=True))
-            self.get_logger().info("E-Stop latch cleared by operator reset.")
+            self.get_logger().info("E-Stop latch cleared & Titan re-enabled by operator reset.")
 
     def _on_cmd_vel(self, msg: Twist) -> None:
         if self.estop_latched or self.hw_estop_active or self.sw_estop_active:
@@ -146,6 +149,7 @@ class RDMSDriveBridge(Node):
         self.target_vy = float(msg.linear.y)
         self.target_wz = float(msg.angular.z)
         self.last_cmd_ts = time.monotonic()
+        self.drive_active = True
 
     def _on_enc(self, idx: int, msg: Float64) -> None:
         self.enc_dist[idx] = float(msg.data)
@@ -195,13 +199,16 @@ class RDMSDriveBridge(Node):
         self.pub_estop_status.publish(Bool(data=self.estop_latched))
 
         if self.estop_latched or self.hw_estop_active or self.sw_estop_active:
+            self.drive_active = False
             for pub in self.pub_motors:
                 pub.publish(Float64(data=0.0))
-        else:
-            if (now - self.last_cmd_ts) > self.cmd_timeout:
+        elif self.drive_active:
+            timed_out = (now - self.last_cmd_ts) > self.cmd_timeout
+            if timed_out:
                 self.target_vx = self.target_vy = self.target_wz = 0.0
 
             target_duties = self._vel_to_wheel_duties(self.target_vx, self.target_vy, self.target_wz)
+            any_nonzero = False
             for i in range(4):
                 td = target_duties[i]
                 if abs(td) > 0.01 and abs(td) < self.min_start_duty:
@@ -212,7 +219,14 @@ class RDMSDriveBridge(Node):
                     self.cur_duties[i] += math.copysign(max_step, diff)
                 else:
                     self.cur_duties[i] = td
+                if abs(self.cur_duties[i]) > 1e-4:
+                    any_nonzero = True
                 self.pub_motors[i].publish(Float64(data=self.cur_duties[i]))
+
+            # Once /cmd_vel times out and all wheels have ramped smoothly to 0.0,
+            # release /titan0/m_*/cmd so single-motor bench tests are never overwritten!
+            if timed_out and not any_nonzero:
+                self.drive_active = False
 
         # Odometry integration (2WD/4WD diff primary; extendable for holonomic)
         self._update_odometry(dt)

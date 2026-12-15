@@ -50,12 +50,18 @@ class ROS2Bridge:
         self._node = None
         self._thread: Optional[threading.Thread] = None
         self._vslam_proc: Optional[subprocess.Popen[str]] = None
+        self._motor_abort_event = threading.Event()
+        self._dio_pubs: dict[str, Any] = {}
+        self._dio_subs: dict[str, Any] = {}
+        self._pending_dio_config: Optional[dict[str, Any]] = None
 
         self.software_estop_engaged = False
         self.errors: list[dict[str, Any]] = []
         self.telemetry: dict[str, Any] = {
             "ros2_native_available": ROS2_NATIVE_AVAILABLE,
             "ros2_running": False,
+            "titan_connected": False,
+            "drive_bridge_connected": False,
             "battery": {"voltage": None, "percentage": None, "present": False, "updated_at": None},
             "imu": {"roll_deg": None, "pitch_deg": None, "yaw_deg": None, "updated_at": None},
             "odom": {"x": 0.0, "y": 0.0, "yaw_deg": 0.0, "vx": 0.0, "wz": 0.0, "updated_at": None},
@@ -66,6 +72,7 @@ class ROS2Bridge:
                 "red_led": None,
                 "green_led": None,
             },
+            "dio_channels": {},
             "motors": {
                 f"m_{i}": {"encoder": None, "rpm": None, "last_cmd": 0.0} for i in range(4)
             },
@@ -126,6 +133,8 @@ class ROS2Bridge:
             self._pub_estop_reset = node.create_publisher(Bool, "/rdms/estop_reset", 10)
             self._pub_red_led = node.create_publisher(Bool, "/red_led/cmd", 10)
             self._pub_green_led = node.create_publisher(Bool, "/green_led/cmd", 10)
+            self._dio_pubs["red_led"] = self._pub_red_led
+            self._dio_pubs["green_led"] = self._pub_green_led
             self._pub_goal = node.create_publisher(PoseStamped, "/goal_pose", 10)
             self._pub_motors = [node.create_publisher(Float64, f"/titan0/m_{i}/cmd", 10) for i in range(4)]
             self._cli_titan = node.create_client(SetData, "/titan0/titan_cmd") if SETDATA_AVAILABLE else None
@@ -141,6 +150,7 @@ class ROS2Bridge:
             node.create_subscription(Bool, "/push_button/state", self._on_push_btn, 10)
             node.create_subscription(Bool, "/red_led/state", self._on_red_led, 10)
             node.create_subscription(Bool, "/green_led/state", self._on_green_led, 10)
+            self._dio_subs.update({"estop": True, "push_button": True, "red_led": True, "green_led": True})
             for i in range(4):
                 node.create_subscription(Float64, f"/titan0/m_{i}/encoder", lambda m, idx=i: self._on_enc(idx, m), 10)
                 node.create_subscription(Float64, f"/titan0/m_{i}/rpm", lambda m, idx=i: self._on_rpm(idx, m), 10)
@@ -149,6 +159,15 @@ class ROS2Bridge:
                 self.telemetry["ros2_running"] = True
 
             while self._running and rclpy.ok():
+                if self._pending_dio_config is not None:
+                    cfg_to_sync = self._pending_dio_config
+                    self._pending_dio_config = None
+                    self._apply_dio_config_in_ros_thread(node, cfg_to_sync)
+                titan_ok = any(p.get_subscription_count() > 0 for p in self._pub_motors)
+                bridge_ok = self._pub_cmd_vel.get_subscription_count() > 0
+                with self._lock:
+                    self.telemetry["titan_connected"] = titan_ok
+                    self.telemetry["drive_bridge_connected"] = bridge_ok
                 rclpy.spin_once(node, timeout_sec=0.1)
         except Exception as exc:
             self.record_error("ros2_bridge", f"ROS 2 native bridge error: {exc}")
@@ -238,10 +257,46 @@ class ROS2Bridge:
                 "updated_at": datetime.now(timezone.utc).isoformat(),
             }
 
-    def _on_estop_state(self, msg: Any) -> None:
+    def sync_dio_config(self, hardware_io: dict[str, Any]) -> None:
+        """Schedule dynamic ROS 2 pub/sub creation for all enabled VMX DIO pins in hardware_io.yaml."""
+        self._pending_dio_config = hardware_io
+
+    def _apply_dio_config_in_ros_thread(self, node: Any, hardware_io: dict[str, Any]) -> None:
+        for name, cfg in (hardware_io.get("digital_outputs") or {}).items():
+            if not (cfg.get("installed") and cfg.get("enabled") and cfg.get("vmx_channel") is not None):
+                continue
+            if name not in self._dio_pubs:
+                self._dio_pubs[name] = node.create_publisher(Bool, f"/{name}/cmd", 10)
+            if name not in self._dio_subs:
+                self._dio_subs[name] = node.create_subscription(
+                    Bool, f"/{name}/state", lambda m, pin_name=name: self._on_generic_dio(pin_name, m), 10
+                )
+        for name, cfg in (hardware_io.get("digital_inputs") or {}).items():
+            if not (cfg.get("installed") and cfg.get("enabled") and cfg.get("vmx_channel") is not None):
+                continue
+            if name not in self._dio_subs:
+                self._dio_subs[name] = node.create_subscription(
+                    Bool, f"/{name}/state", lambda m, pin_name=name: self._on_generic_dio(pin_name, m), 10
+                )
+
+    def _on_generic_dio(self, name: str, msg: Any) -> None:
+        val = bool(msg.data)
         with self._lock:
-            self.telemetry["dio"]["estop_signal_normal"] = bool(msg.data)
-            if not bool(msg.data):
+            self.telemetry["dio_channels"][name] = {
+                "state": val,
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            }
+            self.telemetry["dio"][name] = val
+
+    def _on_estop_state(self, msg: Any) -> None:
+        val = bool(msg.data)
+        with self._lock:
+            self.telemetry["dio"]["estop_signal_normal"] = val
+            self.telemetry["dio_channels"]["estop"] = {
+                "state": val,
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            }
+            if not val:
                 self.telemetry["dio"]["estop_latched"] = True
 
     def _on_estop_latched(self, msg: Any) -> None:
@@ -249,16 +304,31 @@ class ROS2Bridge:
             self.telemetry["dio"]["estop_latched"] = bool(msg.data)
 
     def _on_push_btn(self, msg: Any) -> None:
+        val = bool(msg.data)
         with self._lock:
-            self.telemetry["dio"]["push_button_pressed"] = not bool(msg.data)
+            self.telemetry["dio"]["push_button_pressed"] = not val
+            self.telemetry["dio_channels"]["push_button"] = {
+                "state": val,
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            }
 
     def _on_red_led(self, msg: Any) -> None:
+        val = bool(msg.data)
         with self._lock:
-            self.telemetry["dio"]["red_led"] = bool(msg.data)
+            self.telemetry["dio"]["red_led"] = val
+            self.telemetry["dio_channels"]["red_led"] = {
+                "state": val,
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            }
 
     def _on_green_led(self, msg: Any) -> None:
+        val = bool(msg.data)
         with self._lock:
-            self.telemetry["dio"]["green_led"] = bool(msg.data)
+            self.telemetry["dio"]["green_led"] = val
+            self.telemetry["dio_channels"]["green_led"] = {
+                "state": val,
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            }
 
     def _on_enc(self, idx: int, msg: Any) -> None:
         with self._lock:
@@ -324,8 +394,24 @@ class ROS2Bridge:
         if self._node is not None:
             self._pub_sw_estop.publish(Bool(data=False))
             self._pub_estop_reset.publish(Bool(data=True))
+            if self._cli_titan and self._cli_titan.service_is_ready():
+                req = SetData.Request()
+                req.params = "enable"
+                self._cli_titan.call_async(req)
         self.clear_component_errors("estop")
         return {"ok": True, "estop_engaged": False}
+
+    def reset_encoders(self) -> dict[str, Any]:
+        if self._node is None or not self._cli_titan:
+            return {"ok": False, "error": "ROS 2 / studica_control SetData service unavailable."}
+        if not self._cli_titan.service_is_ready():
+            return {"ok": False, "error": "Titan service (/titan0/titan_cmd) not ready — click Start Robot Core first."}
+        for ch in range(4):
+            req = SetData.Request()
+            req.params = "reset_encoder"
+            req.initparams.n_encoder = ch
+            self._cli_titan.call_async(req)
+        return {"ok": True, "message": "Reset all 4 Titan encoder counters to 0.0."}
 
     def test_motor_channel(
         self,
@@ -343,22 +429,40 @@ class ROS2Bridge:
         if self._node is None:
             return {"ok": False, "error": "ROS 2 bridge not running; connect robot and start studica_control first."}
 
+        pub = self._pub_motors[channel]
+        if pub.get_subscription_count() == 0:
+            return {
+                "ok": False,
+                "error": (
+                    f"Robot Titan driver (/titan0/m_{channel}/cmd) has 0 active subscribers! "
+                    "Click 'Start Robot Core' first and verify CycloneDDS connection."
+                ),
+            }
+
         clamped_speed = max(-0.6, min(0.6, float(speed)))
         clamped_dur = max(0.1, min(3.0, float(duration_sec)))
+        self._motor_abort_event.clear()
 
         def _pulse() -> None:
-            self._pub_motors[channel].publish(Float64(data=clamped_speed))
-            with self._lock:
-                self.telemetry["motors"][f"m_{channel}"]["last_cmd"] = clamped_speed
-            time.sleep(clamped_dur)
-            self._pub_motors[channel].publish(Float64(data=0.0))
+            end_t = time.monotonic() + clamped_dur
+            while time.monotonic() < end_t:
+                if self._motor_abort_event.is_set() or self.software_estop_engaged or self.telemetry["dio"].get("estop_latched"):
+                    break
+                pub.publish(Float64(data=clamped_speed))
+                with self._lock:
+                    self.telemetry["motors"][f"m_{channel}"]["last_cmd"] = clamped_speed
+                time.sleep(0.05)  # 20 Hz sustained pulse
+            for _ in range(3):
+                pub.publish(Float64(data=0.0))
+                time.sleep(0.02)
             with self._lock:
                 self.telemetry["motors"][f"m_{channel}"]["last_cmd"] = 0.0
 
-        threading.Thread(target=_pulse, daemon=True).start()
+        threading.Thread(target=_pulse, daemon=True, name=f"rdms-motor-test-m{channel}").start()
         return {"ok": True, "channel": channel, "speed": clamped_speed, "duration_sec": clamped_dur}
 
     def stop_all_motors(self) -> dict[str, Any]:
+        self._motor_abort_event.set()
         if self._node is None:
             return {"ok": False, "error": "ROS 2 bridge offline."}
         self._pub_cmd_vel.publish(Twist())
@@ -368,16 +472,45 @@ class ROS2Bridge:
                 self.telemetry["motors"][f"m_{i}"]["last_cmd"] = 0.0
         return {"ok": True, "message": "Zero command published to all Titan channels."}
 
-    def set_dio_output(self, name: str, value: bool) -> dict[str, Any]:
+    def set_dio_output(self, name: str, value: bool, action: str = "set") -> dict[str, Any]:
         if self._node is None:
             return {"ok": False, "error": "ROS 2 bridge offline; cannot command VMX DIO."}
-        if name == "red_led":
-            self._pub_red_led.publish(Bool(data=bool(value)))
-            return {"ok": True, "name": name, "value": bool(value)}
-        if name == "green_led":
-            self._pub_green_led.publish(Bool(data=bool(value)))
-            return {"ok": True, "name": name, "value": bool(value)}
-        return {"ok": False, "error": f"DIO output '{name}' is not installed/configured."}
+
+        pub = self._dio_pubs.get(name)
+        if pub is None:
+            # Lazily create publisher for custom user-configured DIO outputs
+            pub = self._node.create_publisher(Bool, f"/{name}/cmd", 10)
+            self._dio_pubs[name] = pub
+            time.sleep(0.25)  # Brief CycloneDDS discovery window for new topic
+
+        if pub.get_subscription_count() == 0:
+            return {
+                "ok": False,
+                "error": (
+                    f"VMX DIO output '/{name}/cmd' has 0 active subscribers on the robot! "
+                    "Click 'Save & Apply GPIO to Robot' or 'Start Robot Core' first."
+                ),
+            }
+
+        if action == "toggle":
+            cur = self.telemetry["dio_channels"].get(name, {}).get("state")
+            if cur is None:
+                cur = self.telemetry["dio"].get(name, False)
+            target_val = not bool(cur)
+            pub.publish(Bool(data=target_val))
+            return {"ok": True, "name": name, "value": target_val, "action": "toggle"}
+
+        if action == "pulse":
+            def _dio_pulse() -> None:
+                pub.publish(Bool(data=True))
+                time.sleep(1.0)
+                pub.publish(Bool(data=False))
+
+            threading.Thread(target=_dio_pulse, daemon=True, name=f"rdms-dio-pulse-{name}").start()
+            return {"ok": True, "name": name, "value": True, "action": "pulse", "duration_sec": 1.0}
+
+        pub.publish(Bool(data=bool(value)))
+        return {"ok": True, "name": name, "value": bool(value), "action": "set"}
 
     def send_nav_goal(self, x: float, y: float, yaw_deg: float, confirmed: bool) -> dict[str, Any]:
         if not confirmed:

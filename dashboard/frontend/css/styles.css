@@ -470,3 +470,57 @@ dialog pre {
   max-width: 420px;
 }
 .toast[hidden] { display: none; }
+
+/* Keyboard Teleoperation Keypad */
+.kbd-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  max-width: 400px;
+  margin: 0 auto;
+}
+.kbd-key {
+  background: var(--surface-alt);
+  color: var(--text);
+  border: 2px solid var(--border);
+  border-radius: 10px;
+  padding: 14px 8px;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  user-select: none;
+  transition: transform 0.06s ease, background 0.1s ease, border-color 0.1s ease;
+}
+.kbd-key small {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+.kbd-key.active,
+.kbd-key:active {
+  background: var(--accent);
+  color: var(--accent-text);
+  border-color: var(--accent-strong);
+  transform: scale(0.97);
+}
+.kbd-key.active small {
+  color: var(--accent-text);
+}
+.mini-input {
+  width: 68px !important;
+  padding: 4px 6px !important;
+  font-size: 12px !important;
+}
+.mini-select {
+  padding: 4px 6px !important;
+  font-size: 12px !important;
+  width: auto !important;
+}
+.btn-xs {
+  padding: 4px 8px !important;
+  font-size: 11.5px !important;
+}

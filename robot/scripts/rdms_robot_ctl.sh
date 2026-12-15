@@ -12,10 +12,12 @@ LOG_DIR="${WS}/logs"
 GEN_DIR="${WS}/config/generated"
 mkdir -p "$LOG_DIR" "$GEN_DIR"
 
+set +u
 source /opt/ros/humble/setup.bash
 [ -f "${HOME}/studica_ws/install/setup.bash" ] && source "${HOME}/studica_ws/install/setup.bash"
 [ -f "${HOME}/ydlidar_ros2_ws/install/setup.bash" ] && source "${HOME}/ydlidar_ros2_ws/install/setup.bash"
 [ -f "${HOME}/orbbec_ws/install/setup.bash" ] && source "${HOME}/orbbec_ws/install/setup.bash"
+set -u
 
 export RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
 export ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-0}"
@@ -51,10 +53,10 @@ cmd_start_core() {
     pkill -9 -f rdms_drive_bridge || true
     pkill -9 -f rdms_tf_publisher || true
     sleep 0.5
-    nohup ros2 launch studica_control studica_launch.py params_file:="${GEN_DIR}/studica_params.yaml" > "${LOG_DIR}/studica_control.log" 2>&1 &
-    sleep 1.5
-    nohup "$RDMS_PY" "${WS}/app/robot/ros2/rdms_tf_publisher.py" > "${LOG_DIR}/rdms_tf.log" 2>&1 &
-    nohup "$RDMS_PY" "${WS}/app/robot/ros2/rdms_drive_bridge.py" > "${LOG_DIR}/rdms_drive_bridge.log" 2>&1 &
+    nohup ros2 launch studica_control studica_launch.py params_file:="${GEN_DIR}/studica_params.yaml" </dev/null > "${LOG_DIR}/studica_control.log" 2>&1 &
+    sleep 2.0
+    nohup "$RDMS_PY" "${WS}/app/robot/ros2/rdms_tf_publisher.py" </dev/null > "${LOG_DIR}/rdms_tf.log" 2>&1 &
+    nohup "$RDMS_PY" "${WS}/app/robot/ros2/rdms_drive_bridge.py" </dev/null > "${LOG_DIR}/rdms_drive_bridge.log" 2>&1 &
     echo "RDMS_CORE_STARTED"
 }
 
@@ -68,7 +70,7 @@ cmd_stop_core() {
 cmd_start_lidar() {
     generate_configs
     pkill -9 -f ydlidar_ros2_driver_node || true
-    nohup ros2 run ydlidar_ros2_driver ydlidar_ros2_driver_node --ros-args --params-file "${GEN_DIR}/ydlidar_params.yaml" > "${LOG_DIR}/ydlidar.log" 2>&1 &
+    nohup ros2 run ydlidar_ros2_driver ydlidar_ros2_driver_node --ros-args --params-file "${GEN_DIR}/ydlidar_params.yaml" </dev/null > "${LOG_DIR}/ydlidar.log" 2>&1 &
     echo "RDMS_LIDAR_STARTED"
 }
 
@@ -83,7 +85,7 @@ cmd_start_camera() {
         exit 2
     fi
     pkill -9 -f orbbec_camera || true
-    nohup ros2 launch orbbec_camera gemini_e.launch.py > "${LOG_DIR}/orbbec_camera.log" 2>&1 &
+    nohup ros2 launch orbbec_camera gemini_e.launch.py </dev/null > "${LOG_DIR}/orbbec_camera.log" 2>&1 &
     echo "RDMS_CAMERA_STARTED"
 }
 
@@ -100,7 +102,7 @@ cmd_start_slam() {
     fi
     generate_configs
     pkill -9 -f slam_toolbox || true
-    nohup ros2 launch slam_toolbox online_async_launch.py slam_params_file:="${GEN_DIR}/slam_toolbox.yaml" use_sim_time:=false > "${LOG_DIR}/slam_toolbox.log" 2>&1 &
+    nohup ros2 launch slam_toolbox online_async_launch.py slam_params_file:="${GEN_DIR}/slam_toolbox.yaml" use_sim_time:=false </dev/null > "${LOG_DIR}/slam_toolbox.log" 2>&1 &
     echo "RDMS_SLAM_STARTED"
 }
 
@@ -112,7 +114,7 @@ cmd_stop_slam() {
 cmd_start_nav2() {
     generate_configs
     pkill -9 -f nav2 || true
-    nohup ros2 launch nav2_bringup navigation_launch.py params_file:="${GEN_DIR}/nav2_params.yaml" use_sim_time:=false > "${LOG_DIR}/nav2.log" 2>&1 &
+    nohup ros2 launch nav2_bringup navigation_launch.py params_file:="${GEN_DIR}/nav2_params.yaml" use_sim_time:=false </dev/null > "${LOG_DIR}/nav2.log" 2>&1 &
     echo "RDMS_NAV2_STARTED"
 }
 

@@ -243,19 +243,24 @@
           <div class="card">
             <div class="card-header">
               <h2>A. Studica Titan Motor Control (CAN ID 42)</h2>
-              <button type="button" class="btn btn-danger" id="btn-motor-stop-all">STOP ALL MOTORS</button>
+              <div class="btn-row">
+                <span class="badge warn" id="badge-titan-status">Titan: Checking...</span>
+                <button type="button" class="btn btn-ok" data-robot-ctl="start-core" id="btn-motor-start-core">Start Robot Core</button>
+                <button type="button" class="btn" id="btn-motor-reset-enc">Reset Encoders</button>
+                <button type="button" class="btn btn-danger" id="btn-motor-stop-all">STOP ALL</button>
+              </div>
             </div>
             <div class="alert warn" style="margin-bottom:10px;">
-              <strong>Safety Notice:</strong> Elevate robot chassis (wheels off ground) before running any motor test. Tests are bounded to &le; 3.0s and &le; 60% duty.
+              <strong>Safety Notice:</strong> Elevate robot chassis (wheels off ground) before running any motor test. Tests are bounded to &le; 3.0s and &le; 60% duty. Ensure <strong>Titan: Connected</strong> (click <em>Start Robot Core</em> if stopped).
             </div>
             <div class="form-grid">
               <div class="field">
-                <label for="sel-motor-ch">Select Titan Channel</label>
+                <label for="sel-motor-ch">Select Titan Port (M0–M3)</label>
                 <select id="sel-motor-ch">
-                  <option value="0">M0 — Left Drive Motor (Installed)</option>
-                  <option value="1">M1 — Right Drive Motor (Installed)</option>
-                  <option value="2">M2 — Auxiliary (Pending Hardware)</option>
-                  <option value="3">M3 — Auxiliary (Pending Hardware)</option>
+                  <option value="0">M0 — Left Drive Motor</option>
+                  <option value="1">M1 — Right Drive Motor</option>
+                  <option value="2">M2 — Auxiliary</option>
+                  <option value="3">M3 — Auxiliary</option>
                 </select>
               </div>
               <div class="field">
@@ -268,13 +273,13 @@
               </div>
             </div>
             <div class="btn-row" style="margin-top:10px;">
-              <button type="button" class="btn btn-primary" id="btn-motor-fwd">Test Forward</button>
-              <button type="button" class="btn" id="btn-motor-rev">Test Reverse</button>
+              <button type="button" class="btn btn-primary" id="btn-motor-fwd">Test Forward (+)</button>
+              <button type="button" class="btn" id="btn-motor-rev">Test Reverse (&minus;)</button>
               <button type="button" class="btn btn-danger" id="btn-motor-stop">Stop</button>
             </div>
             <div class="table-wrapper" style="margin-top:12px;">
               <table>
-                <thead><tr><th>Channel</th><th>Role</th><th>Encoder (m)</th><th>RPM</th><th>Status</th></tr></thead>
+                <thead><tr><th>Port</th><th>Assigned Side</th><th>Direction</th><th>Encoder (m)</th><th>RPM</th><th>Status</th></tr></thead>
                 <tbody id="motor-telemetry-body"></tbody>
               </table>
             </div>
@@ -286,14 +291,15 @@
           <!-- Group B: Mechanical Configuration -->
           <div class="card">
             <div class="card-header">
-              <h2>B. Mechanical Geometry Configuration</h2>
+              <h2>B. Mechanical Geometry &amp; Motor Port Mapping</h2>
               <div class="btn-row">
                 <select id="sel-mech-unit" style="width:auto;">
                   <option value="mm">Units: mm</option>
                   <option value="cm">Units: cm</option>
                   <option value="m">Units: m</option>
                 </select>
-                <button type="button" class="btn btn-primary" id="btn-save-mech">Validate &amp; Save YAML</button>
+                <button type="button" class="btn" id="btn-save-mech">Save YAML</button>
+                <button type="button" class="btn btn-primary" id="btn-apply-mech">Save, Apply to Robot &amp; Restart Core</button>
               </div>
             </div>
             <div class="form-grid">
@@ -317,9 +323,28 @@
               <div class="field"><label for="inp-dist-tick">Encoder Dist/Tick (m)</label><input type="number" step="any" id="inp-dist-tick"></div>
               <div class="field"><label for="inp-chain-l">Chain/Belt/Rack Length (<span class="u-lbl">mm</span>)</label><input type="number" step="any" id="inp-chain-l"></div>
             </div>
+
             <div style="margin-top:12px;">
-              <canvas id="canvas-mech-2d" class="viz-canvas" width="560" height="270"></canvas>
-              <div class="muted" style="margin-top:4px;">Top-view kinematic geometry (+X forward, +Y left). Separated strictly from sensor mounting (Tab 6).</div>
+              <h3 style="margin-bottom:6px; font-size:13px;">Motor Port Assignment (M0–M3) &amp; Rotation Direction (CW / CCW)</h3>
+              <div class="table-wrapper">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Wheel Side</th>
+                      <th>Titan Port</th>
+                      <th>Forward Rotation Direction</th>
+                      <th>Invert Enc</th>
+                      <th>Invert RPM</th>
+                    </tr>
+                  </thead>
+                  <tbody id="wheel-mapping-body"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div style="margin-top:12px;">
+              <canvas id="canvas-mech-2d" class="viz-canvas" width="560" height="240"></canvas>
+              <div class="muted" style="margin-top:4px;">Top-view kinematic geometry (+X forward, +Y left). Click <em>Save, Apply to Robot &amp; Restart Core</em> to activate new ports/directions on the Titan driver.</div>
             </div>
           </div>
         </div>
@@ -334,6 +359,7 @@
             <div class="card-header">
               <h2>Detected USB / Wireless Controller</h2>
               <div class="btn-row">
+                <button type="button" class="btn btn-primary" id="btn-open-kbd-teleop">&#x2328; Open Keyboard Teleop</button>
                 <button type="button" class="btn" id="btn-scan-ctrl">Rescan Linux Input</button>
                 <button type="button" class="btn btn-warn" id="btn-toggle-teleop">Enable Teleoperation</button>
               </div>
@@ -374,36 +400,64 @@
     <!-- ==================== TAB 5: GPIO & ACTUATORS ==================== -->
     <section role="tabpanel" id="panel-gpio" aria-labelledby="tab-btn-gpio" hidden>
       <div class="panel-inner">
-        <div class="alert warn">
-          <strong>VMX Hardware Interface Policy:</strong> All pins map to Studica VMX-pi HAL channels (HiCurrDIO / FlexDIO / CAN Titan) via <code>studica_control</code> — never guessed Raspberry Pi GPIO numbers. Channel 8 E-Stop is <strong>signal-only</strong> (triggers software interlock → Titan disable).
+        <div class="card">
+          <div class="card-header">
+            <h2>VMX-pi GPIO Manager, Tester &amp; Live Monitor</h2>
+            <div class="btn-row">
+              <span class="badge warn" id="badge-gpio-driver">Studica DIO: Checking...</span>
+              <button type="button" class="btn btn-ok" data-robot-ctl="start-core" id="btn-gpio-start-core">Start Robot Core</button>
+              <button type="button" class="btn" id="btn-gpio-refresh">Refresh Monitor</button>
+              <button type="button" class="btn btn-primary" id="btn-gpio-apply">Save &amp; Apply GPIO to Robot</button>
+            </div>
+          </div>
+          <div class="alert warn" style="margin-bottom:10px;">
+            <strong>VMX Hardware Pinout:</strong> FlexDIO = Channels <code>0–11</code> (input/output), HiCurrDIO = Channels <code>12–21</code> (input/output). Channel 8 E-Stop is <strong>signal-only</strong> (triggers software interlock &rarr; Titan disable). Click <em>Save &amp; Apply GPIO to Robot</em> after changing channels or adding new pins.
+          </div>
+          <div class="form-grid" style="align-items:end;">
+            <div class="field"><label for="inp-new-gpio-name">New Pin Name (lowercase, e.g. <code>aux_led</code>)</label><input type="text" id="inp-new-gpio-name" placeholder="aux_led"></div>
+            <div class="field"><label for="inp-new-gpio-ch">VMX Channel (0–21)</label><input type="number" id="inp-new-gpio-ch" min="0" max="21" value="19"></div>
+            <div class="field">
+              <label for="sel-new-gpio-type">Pin Direction</label>
+              <select id="sel-new-gpio-type">
+                <option value="output">Digital Output (LED / Relay / Buzzer)</option>
+                <option value="input">Digital Input (Switch / Limit / Sensor)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label><input type="checkbox" id="chk-new-gpio-actlow"> Active-Low Input</label>
+              <button type="button" class="btn btn-primary" id="btn-add-gpio-pin">+ Add / Assign VMX Pin</button>
+            </div>
+          </div>
         </div>
-        <div class="grid-3">
+
+        <div class="grid-2">
           <div class="card">
-            <div class="card-header"><h2>Digital Outputs</h2></div>
+            <div class="card-header"><h2>Digital Outputs (Set, Toggle &amp; Pulse 1s)</h2></div>
             <div class="table-wrapper">
               <table>
-                <thead><tr><th>Device</th><th>VMX Ch</th><th>State</th><th>Control</th></tr></thead>
+                <thead><tr><th>Output Name</th><th>VMX Ch</th><th>Enabled</th><th>Live State</th><th>Test Controls</th></tr></thead>
                 <tbody id="gpio-outputs-body"></tbody>
               </table>
             </div>
           </div>
           <div class="card">
-            <div class="card-header"><h2>Digital Inputs</h2></div>
+            <div class="card-header"><h2>Digital Inputs (Live 10 Hz Monitor)</h2></div>
             <div class="table-wrapper">
               <table>
-                <thead><tr><th>Sensor / Input</th><th>VMX Ch</th><th>Status</th><th>Reading</th></tr></thead>
+                <thead><tr><th>Input Name</th><th>VMX Ch</th><th>Enabled</th><th>Live Pin State</th><th>Reading</th></tr></thead>
                 <tbody id="gpio-inputs-body"></tbody>
               </table>
             </div>
           </div>
-          <div class="card">
-            <div class="card-header"><h2>Actuators</h2></div>
-            <div class="table-wrapper">
-              <table>
-                <thead><tr><th>Actuator</th><th>Interface</th><th>Availability</th></tr></thead>
-                <tbody id="gpio-actuators-body"></tbody>
-              </table>
-            </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h2>Actuators &amp; Bus Interfaces</h2></div>
+          <div class="table-wrapper">
+            <table>
+              <thead><tr><th>Actuator</th><th>Interface</th><th>Availability</th></tr></thead>
+              <tbody id="gpio-actuators-body"></tbody>
+            </table>
           </div>
         </div>
       </div>
@@ -602,6 +656,49 @@
       </div>
     </section>
   </main>
+
+  <!-- KEYBOARD TELEOPERATION MODAL (Tab 4) -->
+  <dialog id="kbd-teleop-dialog" aria-labelledby="kbd-teleop-title">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
+      <h1 id="kbd-teleop-title" style="margin:0;">Keyboard Teleoperation Console</h1>
+      <span class="badge warn" id="badge-kbd-bridge">Drive Bridge: Checking...</span>
+    </div>
+    <div class="alert warn" style="margin-bottom:10px;">
+      <strong>Safe Hold-to-Drive:</strong> Robot moves <strong>only while a movement key is held</strong>. Releasing the key, pressing <code>SPACE</code>, or closing this window sends an immediate <code>0.0</code> stop.
+    </div>
+    <div class="btn-row" style="margin-bottom:12px;">
+      <button type="button" class="btn btn-warn" id="btn-kbd-enable">Enable Keyboard Drive</button>
+      <button type="button" class="btn btn-ok" data-robot-ctl="start-core" id="btn-kbd-start-core">Start Robot Core</button>
+      <button type="button" class="btn btn-danger" id="btn-kbd-stop">STOP (Space)</button>
+      <button type="button" class="btn btn-danger" id="btn-kbd-estop">E-STOP</button>
+    </div>
+    <div class="form-grid" style="margin-bottom:12px;">
+      <div class="field">
+        <label for="rng-kbd-lin">Linear Speed: <span id="lbl-kbd-lin">0.25</span> m/s</label>
+        <input type="range" id="rng-kbd-lin" min="0.10" max="0.55" step="0.05" value="0.25">
+      </div>
+      <div class="field">
+        <label for="rng-kbd-ang">Angular Speed: <span id="lbl-kbd-ang">0.80</span> rad/s</label>
+        <input type="range" id="rng-kbd-ang" min="0.20" max="2.00" step="0.10" value="0.80">
+      </div>
+    </div>
+    <div class="kbd-grid" id="kbd-pad">
+      <button type="button" class="kbd-key" data-k="q">Q<small>Strafe L</small></button>
+      <button type="button" class="kbd-key" data-k="w">W / &uarr;<small>Forward</small></button>
+      <button type="button" class="kbd-key" data-k="e">E<small>Strafe R</small></button>
+      <button type="button" class="kbd-key" data-k="a">A / &larr;<small>Turn Left</small></button>
+      <button type="button" class="kbd-key" data-k="s">S / &darr;<small>Reverse</small></button>
+      <button type="button" class="kbd-key" data-k="d">D / &rarr;<small>Turn Right</small></button>
+    </div>
+    <div class="grid-3" style="margin-top:10px;">
+      <div class="kpi"><div class="kpi-label">Active vx</div><div class="kpi-value" id="kbd-vx">0.00 m/s</div></div>
+      <div class="kpi"><div class="kpi-label">Active vy</div><div class="kpi-value" id="kbd-vy">0.00 m/s</div></div>
+      <div class="kpi"><div class="kpi-label">Active wz</div><div class="kpi-value" id="kbd-wz">0.00 r/s</div></div>
+    </div>
+    <div class="dialog-actions">
+      <button type="button" class="btn" id="btn-kbd-close">Stop &amp; Close</button>
+    </div>
+  </dialog>
 
   <!-- ROBOT CLEAN & FRESH INSTALLATION WIZARD MODAL (Tab 1) -->
   <dialog id="robot-fresh-dialog" aria-labelledby="robot-fresh-title">

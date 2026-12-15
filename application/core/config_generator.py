@@ -79,10 +79,13 @@ def build_studica_params(
     for name, cfg in hardware_io.get("digital_inputs", {}).items():
         if cfg.get("installed") and cfg.get("enabled") and cfg.get("vmx_channel") is not None:
             dio_names.append(name)
+            edge = str(cfg.get("interrupt_edge", "falling")).lower()
+            if edge not in {"none", "rising", "falling"}:
+                edge = "falling"
             dio_block[name] = {
                 "pin": int(cfg["vmx_channel"]),
                 "type": "input",
-                "interrupt_edge": cfg.get("interrupt_edge", "both"),
+                "interrupt_edge": edge,
                 "debounce_ms": int(cfg.get("debounce_ms", 50)),
             }
 

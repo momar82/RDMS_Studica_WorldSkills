@@ -476,13 +476,21 @@
     $("status-output").textContent = (data.logs || []).map((l) => `[${l.timestamp}] [${l.target}] [${l.level}] ${l.message}`).join("\n") || "(no logs yet)";
   });
 
-  // Robot stack control buttons (shared across Tabs 2, 7, 8)
+  // Robot stack control buttons (shared across Tabs 2, 3, 4, 5, 7, 8)
   document.querySelectorAll("[data-robot-ctl]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const action = btn.dataset.robotCtl;
+      showToast(`Running robot action '${action}'...`);
       const { data } = await api("/api/v1/robot/control", { method: "POST", body: JSON.stringify({ action }) });
-      if (data.ok) showToast(`Robot action '${action}' executed.`);
-      else showToast(data.error || data.stderr || `Action '${action}' failed`, true);
+      if (data.ok) {
+        showToast(`Robot action '${action}' executed.`);
+        setTimeout(() => {
+          refreshHealth();
+          if (state.activeTab === "gpio") loadGpioConfig();
+        }, 2200);
+      } else {
+        showToast(data.error || data.stderr || `Action '${action}' failed`, true);
+      }
       if ($("status-output")) $("status-output").textContent = `[ROBOT] ${action}:\n${data.stdout || data.stderr || data.error}`;
     });
   });
@@ -517,7 +525,98 @@
     $("inp-dist-tick").value = m.drivetrain?.encoder?.dist_per_tick_m ?? 0.0006830601;
     $("inp-chain-l").value = ((m.drivetrain?.chain_length_m || 0) * f).toFixed(3).replace(/\.?0+$/, "");
 
+    renderWheelMappingTable();
+    refreshMotorChannelDropdown();
     window.RDMSViz.drawMechanicalTopView($("canvas-mech-2d"), m);
+  }
+
+  function formatWheelLabel(key) {
+    const map = {
+      left: "Left Wheel",
+      right: "Right Wheel",
+      front_left: "Front-Left Wheel",
+      front_right: "Front-Right Wheel",
+      rear_left: "Rear-Left Wheel",
+      rear_right: "Rear-Right Wheel",
+      wheel_0: "Wheel 0 (Back)",
+      wheel_1: "Wheel 1 (Front-Right)",
+      wheel_2: "Wheel 2 (Front-Left)",
+    };
+    return map[key] || key.replace(/_/g, " ");
+  }
+
+  function renderWheelMappingTable() {
+    const tbody = $("wheel-mapping-body");
+    if (!tbody || !state.mechanical) return;
+    const m = state.mechanical;
+    const g = m.drive_geometry?.[m.drive_type] || {};
+    const wheels = g.wheels || {};
+    tbody.innerHTML = Object.entries(wheels)
+      .map(([wkey, wcfg]) => {
+        const ch = Number(wcfg.motor_channel ?? 0);
+        const invM = Boolean(wcfg.invert_motor);
+        const invE = Boolean(wcfg.invert_encoder);
+        const invR = Boolean(wcfg.invert_rpm);
+        const portOpts = [0, 1, 2, 3]
+          .map((p) => `<option value="${p}" ${ch === p ? "selected" : ""}>Titan M${p}</option>`)
+          .join("");
+        return `<tr data-wheel-key="${wkey}">
+          <td><strong>${formatWheelLabel(wkey)}</strong></td>
+          <td><select class="mini-select wm-port">${portOpts}</select></td>
+          <td>
+            <select class="mini-select wm-dir">
+              <option value="false" ${!invM ? "selected" : ""}>CW Forward (Normal)</option>
+              <option value="true" ${invM ? "selected" : ""}>CCW Forward / Backward (Inverted)</option>
+            </select>
+          </td>
+          <td><input type="checkbox" class="wm-inv-enc" ${invE ? "checked" : ""}></td>
+          <td><input type="checkbox" class="wm-inv-rpm" ${invR ? "checked" : ""}></td>
+        </tr>`;
+      })
+      .join("");
+
+    tbody.querySelectorAll("tr[data-wheel-key]").forEach((tr) => {
+      const wkey = tr.dataset.wheelKey;
+      const syncRow = () => {
+        const wcfg = state.mechanical.drive_geometry[state.mechanical.drive_type].wheels[wkey];
+        wcfg.motor_channel = Number(tr.querySelector(".wm-port").value);
+        wcfg.invert_motor = tr.querySelector(".wm-dir").value === "true";
+        wcfg.invert_encoder = tr.querySelector(".wm-inv-enc").checked;
+        wcfg.invert_rpm = tr.querySelector(".wm-inv-rpm").checked;
+        refreshMotorChannelDropdown();
+        renderMotorTable(state.lastMotors || {});
+      };
+      tr.querySelectorAll("select, input").forEach((el) => el.addEventListener("change", syncRow));
+    });
+  }
+
+  function getChannelRoleInfo(ch) {
+    const m = state.mechanical;
+    if (m && m.drive_geometry?.[m.drive_type]?.wheels) {
+      for (const [wkey, wcfg] of Object.entries(m.drive_geometry[m.drive_type].wheels)) {
+        if (Number(wcfg.motor_channel) === ch) {
+          return {
+            assigned: true,
+            label: formatWheelLabel(wkey),
+            dir: wcfg.invert_motor ? "CCW (Inverted)" : "CW (Normal)",
+          };
+        }
+      }
+    }
+    return { assigned: false, label: "Auxiliary / Unassigned", dir: "CW (Normal)" };
+  }
+
+  function refreshMotorChannelDropdown() {
+    const sel = $("sel-motor-ch");
+    if (!sel) return;
+    const prev = sel.value || "0";
+    sel.innerHTML = [0, 1, 2, 3]
+      .map((ch) => {
+        const info = getChannelRoleInfo(ch);
+        return `<option value="${ch}">M${ch} — ${info.label} [${info.dir}]</option>`;
+      })
+      .join("");
+    sel.value = prev;
   }
 
   function syncFormToMechanical() {
@@ -584,7 +683,25 @@
     syncFormToMechanical();
     const { ok, data } = await api("/api/v1/mechanical", { method: "PUT", body: JSON.stringify(state.mechanical) });
     if (ok) showToast(`Mechanical configuration validated & saved to ${data.saved_to}`);
-    else showToast(data.error || "Validation failed", true);
+    else showToast(data.error || JSON.stringify(data.detail || "Validation failed"), true);
+  });
+
+  $("btn-apply-mech").addEventListener("click", async () => {
+    syncFormToMechanical();
+    showToast("Saving mechanical & motor ports, pushing to robot & restarting core...");
+    const { ok, data } = await api("/api/v1/mechanical/apply", { method: "POST", body: JSON.stringify(state.mechanical) });
+    if (ok && data.core_restarted) {
+      showToast("Saved, pushed to robot & restarted studica_control + drive bridge!");
+    } else if (ok) {
+      showToast(`Saved locally. Robot restart note: ${data.detail || "Connect robot in Tab 1"}`, true);
+    } else {
+      showToast(data.error || JSON.stringify(data.detail || "Apply failed"), true);
+    }
+  });
+
+  $("btn-motor-reset-enc").addEventListener("click", async () => {
+    const { data } = await api("/api/v1/motors/reset-encoders", { method: "POST" });
+    showToast(data.message || data.error || "Reset sent", !data.ok);
   });
 
   $("rng-motor-speed").addEventListener("input", () => {
@@ -620,22 +737,42 @@
   $("btn-motor-stop-all").addEventListener("click", stopMotors);
 
   function renderMotorTable(motors) {
-    const roles = ["Left Drive (Installed)", "Right Drive (Installed)", "Aux (Pending HW)", "Aux (Pending HW)"];
+    state.lastMotors = motors || {};
     const tbody = $("motor-telemetry-body");
     if (!tbody) return;
     tbody.innerHTML = [0, 1, 2, 3]
       .map((i) => {
         const m = motors[`m_${i}`] || {};
-        const inst = i < 2;
+        const info = getChannelRoleInfo(i);
         return `<tr>
           <td><strong>M${i}</strong></td>
-          <td>${roles[i]}</td>
+          <td>${info.label}</td>
+          <td>${info.dir}</td>
           <td>${m.encoder != null ? m.encoder : "—"}</td>
           <td>${m.rpm != null ? m.rpm : "—"}</td>
-          <td><span class="badge ${inst ? "ok" : "pending"}">${inst ? "Wired" : "Pending HW"}</span></td>
+          <td><span class="badge ${info.assigned ? "ok" : "pending"}">${info.assigned ? "Assigned" : "Aux"}</span></td>
         </tr>`;
       })
       .join("");
+  }
+
+  function updateDriverBadges(health) {
+    if (!health) return;
+    const tBadge = $("badge-titan-status");
+    if (tBadge) {
+      tBadge.className = `badge ${health.titan_connected ? "ok" : "warn"}`;
+      tBadge.textContent = health.titan_connected ? "Titan: Connected (Live)" : "Titan: Stopped — Click Start Core";
+    }
+    const gBadge = $("badge-gpio-driver");
+    if (gBadge) {
+      gBadge.className = `badge ${health.titan_connected ? "ok" : "warn"}`;
+      gBadge.textContent = health.titan_connected ? "Studica DIO: Live (10 Hz)" : "Studica DIO: Stopped — Click Start Core";
+    }
+    const kBadge = $("badge-kbd-bridge");
+    if (kBadge) {
+      kBadge.className = `badge ${health.drive_bridge_connected ? "ok" : "warn"}`;
+      kBadge.textContent = health.drive_bridge_connected ? "Drive Bridge: Connected (/cmd_vel)" : "Drive Bridge: Stopped — Click Start Core";
+    }
   }
 
   // ==================== TAB 4: RC CONTROLLER ====================
@@ -693,50 +830,290 @@
     if (data.ok) showToast(`Controller profile saved to ${data.saved_to}`);
   });
 
+  // ---- TAB 4B: KEYBOARD TELEOPERATION CONSOLE ----
+  const kbdState = {
+    enabled: false,
+    pressed: new Set(),
+    timer: null,
+  };
+  const kbdDialog = $("kbd-teleop-dialog");
+
+  function setKbdEnabled(enable) {
+    kbdState.enabled = Boolean(enable);
+    const btn = $("btn-kbd-enable");
+    if (btn) {
+      btn.textContent = kbdState.enabled ? "Disable Keyboard Drive (ACTIVE)" : "Enable Keyboard Drive";
+      btn.className = kbdState.enabled ? "btn btn-danger" : "btn btn-warn";
+    }
+    if (!kbdState.enabled) {
+      kbdState.pressed.clear();
+      updateKbdKeyHighlights();
+      sendKbdCmd(0, 0, 0, true);
+    }
+  }
+
+  function updateKbdKeyHighlights() {
+    document.querySelectorAll("#kbd-pad .kbd-key").forEach((el) => {
+      el.classList.toggle("active", kbdState.pressed.has(el.dataset.k));
+    });
+  }
+
+  function computeKbdTwist() {
+    const lin = Number($("rng-kbd-lin").value) || 0.25;
+    const ang = Number($("rng-kbd-ang").value) || 0.80;
+    let vx = 0, vy = 0, wz = 0;
+    if (kbdState.pressed.has("w")) vx += lin;
+    if (kbdState.pressed.has("s")) vx -= lin;
+    if (kbdState.pressed.has("a")) wz += ang;
+    if (kbdState.pressed.has("d")) wz -= ang;
+    if (kbdState.pressed.has("q")) vy += lin;
+    if (kbdState.pressed.has("e")) vy -= lin;
+    return { vx, vy, wz };
+  }
+
+  async function sendKbdCmd(vx, vy, wz, force = false) {
+    $("kbd-vx").textContent = `${vx.toFixed(2)} m/s`;
+    $("kbd-vy").textContent = `${vy.toFixed(2)} m/s`;
+    $("kbd-wz").textContent = `${wz.toFixed(2)} r/s`;
+    if (!kbdState.enabled && !force) return;
+    const { data } = await api("/api/v1/drive/cmd_vel", {
+      method: "POST",
+      body: JSON.stringify({ vx, vy, wz }),
+    });
+    if (data && data.ok === false && (vx !== 0 || vy !== 0 || wz !== 0)) {
+      showToast(data.error || "Keyboard drive blocked", true);
+      setKbdEnabled(false);
+    }
+  }
+
+  function startKbdLoop() {
+    if (kbdState.timer) return;
+    kbdState.timer = setInterval(() => {
+      if (!kbdDialog?.open || !kbdState.enabled) return;
+      if (kbdState.pressed.size > 0) {
+        const { vx, vy, wz } = computeKbdTwist();
+        sendKbdCmd(vx, vy, wz);
+      }
+    }, 100);
+  }
+
+  function stopKbdLoop() {
+    if (kbdState.timer) {
+      clearInterval(kbdState.timer);
+      kbdState.timer = null;
+    }
+    setKbdEnabled(false);
+  }
+
+  function mapEventKey(evKey) {
+    const k = String(evKey || "").toLowerCase();
+    if (k === "arrowup" || k === "w") return "w";
+    if (k === "arrowdown" || k === "s") return "s";
+    if (k === "arrowleft" || k === "a") return "a";
+    if (k === "arrowright" || k === "d") return "d";
+    if (k === "q") return "q";
+    if (k === "e") return "e";
+    if (k === " ") return "space";
+    return null;
+  }
+
+  $("rng-kbd-lin").addEventListener("input", () => { $("lbl-kbd-lin").textContent = Number($("rng-kbd-lin").value).toFixed(2); });
+  $("rng-kbd-ang").addEventListener("input", () => { $("lbl-kbd-ang").textContent = Number($("rng-kbd-ang").value).toFixed(2); });
+
+  $("btn-open-kbd-teleop").addEventListener("click", () => {
+    setKbdEnabled(false);
+    kbdDialog.showModal();
+    startKbdLoop();
+  });
+
+  $("btn-kbd-enable").addEventListener("click", () => {
+    setKbdEnabled(!kbdState.enabled);
+    showToast(kbdState.enabled ? "Keyboard Drive ENABLED — hold W/A/S/D or Arrows to move, release to stop." : "Keyboard Drive DISABLED.");
+  });
+
+  $("btn-kbd-stop").addEventListener("click", () => {
+    kbdState.pressed.clear();
+    updateKbdKeyHighlights();
+    sendKbdCmd(0, 0, 0, true);
+  });
+
+  $("btn-kbd-estop").addEventListener("click", async () => {
+    setKbdEnabled(false);
+    await api("/api/v1/estop/engage", { method: "POST" });
+    showToast("Software-Interlocked E-STOP ENGAGED!", true);
+    refreshHealth();
+  });
+
+  $("btn-kbd-close").addEventListener("click", () => {
+    stopKbdLoop();
+    kbdDialog.close();
+  });
+  kbdDialog.addEventListener("close", stopKbdLoop);
+
+  window.addEventListener("keydown", (ev) => {
+    if (!kbdDialog?.open) return;
+    const mapped = mapEventKey(ev.key);
+    if (!mapped) return;
+    ev.preventDefault();
+    if (mapped === "space") {
+      kbdState.pressed.clear();
+      updateKbdKeyHighlights();
+      sendKbdCmd(0, 0, 0, true);
+      return;
+    }
+    if (!kbdState.enabled) return;
+    if (!kbdState.pressed.has(mapped)) {
+      kbdState.pressed.add(mapped);
+      updateKbdKeyHighlights();
+      const { vx, vy, wz } = computeKbdTwist();
+      sendKbdCmd(vx, vy, wz);
+    }
+  });
+
+  window.addEventListener("keyup", (ev) => {
+    if (!kbdDialog?.open) return;
+    const mapped = mapEventKey(ev.key);
+    if (!mapped || mapped === "space") return;
+    if (kbdState.pressed.has(mapped)) {
+      kbdState.pressed.delete(mapped);
+      updateKbdKeyHighlights();
+      const { vx, vy, wz } = computeKbdTwist();
+      sendKbdCmd(vx, vy, wz, true);
+    }
+  });
+
+  window.addEventListener("blur", () => {
+    if (kbdDialog?.open && kbdState.pressed.size > 0) {
+      kbdState.pressed.clear();
+      updateKbdKeyHighlights();
+      sendKbdCmd(0, 0, 0, true);
+    }
+  });
+
+  // Mouse / touch hold support on keypad buttons
+  document.querySelectorAll("#kbd-pad .kbd-key").forEach((btn) => {
+    const k = btn.dataset.k;
+    const press = (e) => {
+      e.preventDefault();
+      if (!kbdState.enabled) { showToast("Click 'Enable Keyboard Drive' first!", true); return; }
+      kbdState.pressed.add(k);
+      updateKbdKeyHighlights();
+      const { vx, vy, wz } = computeKbdTwist();
+      sendKbdCmd(vx, vy, wz);
+    };
+    const release = () => {
+      if (!kbdState.pressed.has(k)) return;
+      kbdState.pressed.delete(k);
+      updateKbdKeyHighlights();
+      const { vx, vy, wz } = computeKbdTwist();
+      sendKbdCmd(vx, vy, wz, true);
+    };
+    btn.addEventListener("pointerdown", press);
+    btn.addEventListener("pointerup", release);
+    btn.addEventListener("pointerleave", release);
+    btn.addEventListener("pointercancel", release);
+  });
+
   // ==================== TAB 5: GPIO & ACTUATORS ====================
-  async function loadGpioConfig() {
-    const { data } = await api("/api/v1/gpio/config");
-    const cfg = data.config || {};
-    const live = data.live_dio || {};
+  function renderGpioTables(cfg, liveDio, dioChannels) {
+    state.gpioConfig = cfg;
+    const live = liveDio || {};
+    const chans = dioChannels || {};
 
     $("gpio-outputs-body").innerHTML = Object.entries(cfg.digital_outputs || {})
       .map(([k, v]) => {
-        const cur = live[k];
-        return `<tr>
-          <td><strong>${k}</strong></td>
-          <td>${v.vmx_channel != null ? `Ch ${v.vmx_channel} (${v.bank || ""})` : "—"}</td>
-          <td><span class="badge ${v.installed ? (cur ? "ok" : "warn") : "pending"}">${v.installed ? (cur == null ? "No live topic" : (cur ? "ON" : "OFF")) : "Pending HW"}</span></td>
-          <td>${v.installed ? `<button type="button" class="btn" data-dio-out="${k}" data-dio-val="${cur ? "false" : "true"}">${cur ? "Turn OFF" : "Turn ON"}</button>` : "—"}</td>
+        const chInfo = chans[k];
+        const cur = chInfo ? chInfo.state : live[k];
+        const active = Boolean(v.installed && v.enabled && v.vmx_channel != null);
+        const stateText = !active
+          ? "Disabled / Pending"
+          : (cur == null ? "Waiting for Core" : (cur ? "HIGH (ON)" : "LOW (OFF)"));
+        const stateCls = !active ? "pending" : (cur == null ? "warn" : (cur ? "ok" : "warn"));
+        return `<tr data-dio-sec="digital_outputs" data-dio-key="${k}">
+          <td><strong>${k}</strong><div class="muted">${v.bank || (Number(v.vmx_channel) >= 12 ? "HiCurrDIO" : "FlexDIO")}</div></td>
+          <td><input type="number" min="0" max="21" class="mini-input dio-ch-inp" value="${v.vmx_channel ?? ""}" placeholder="0-21"></td>
+          <td><input type="checkbox" class="dio-en-chk" ${active ? "checked" : ""}></td>
+          <td><span class="badge ${stateCls}">${stateText}</span></td>
+          <td>
+            <div class="btn-row">
+              <button type="button" class="btn btn-xs btn-ok" data-dio-act="set" data-dio-name="${k}" data-dio-val="true" ${active ? "" : "disabled"}>ON</button>
+              <button type="button" class="btn btn-xs" data-dio-act="set" data-dio-name="${k}" data-dio-val="false" ${active ? "" : "disabled"}>OFF</button>
+              <button type="button" class="btn btn-xs btn-primary" data-dio-act="toggle" data-dio-name="${k}" ${active ? "" : "disabled"}>Toggle</button>
+              <button type="button" class="btn btn-xs btn-warn" data-dio-act="pulse" data-dio-name="${k}" ${active ? "" : "disabled"}>Pulse 1s</button>
+            </div>
+          </td>
         </tr>`;
       })
       .join("");
 
-    $("gpio-outputs-body").querySelectorAll("[data-dio-out]").forEach((b) => {
+    $("gpio-outputs-body").querySelectorAll("[data-dio-act]").forEach((b) => {
       b.addEventListener("click", async () => {
         const { data: res } = await api("/api/v1/gpio/output", {
           method: "POST",
-          body: JSON.stringify({ name: b.dataset.dioOut, value: b.dataset.dioVal === "true" }),
+          body: JSON.stringify({
+            name: b.dataset.dioName,
+            value: b.dataset.dioVal === "true",
+            action: b.dataset.dioAct,
+          }),
         });
-        showToast(res.ok ? `Sent ${b.dataset.dioOut}=${b.dataset.dioVal}` : (res.error || "Failed"), !res.ok);
-        loadGpioConfig();
+        showToast(res.ok ? `DIO ${b.dataset.dioName} -> ${b.dataset.dioAct.toUpperCase()} (${res.value ? "HIGH" : "LOW"})` : (res.error || "Failed"), !res.ok);
+        setTimeout(loadGpioConfig, 200);
       });
     });
 
     $("gpio-inputs-body").innerHTML = Object.entries(cfg.digital_inputs || {})
       .map(([k, v]) => {
-        let reading = "Pending HW";
-        if (v.installed) {
-          if (k === "estop") reading = live.estop_signal_normal === false ? "TRIGGERED (Ch 8 LOW)" : (live.estop_signal_normal === true ? "NORMAL (HIGH)" : "Signal-only • Standby");
-          else if (k === "push_button") reading = live.push_button_pressed ? "PRESSED" : (live.push_button_pressed === false ? "RELEASED" : "Standby");
+        const isDirectDio = v.bus !== "I2C" && v.vmx_analog_channel === undefined && v.ping_channel === undefined;
+        const active = Boolean(v.installed && v.enabled && v.vmx_channel != null);
+        const chInfo = chans[k];
+        const raw = chInfo ? chInfo.state : (k === "estop" ? live.estop_signal_normal : (k === "push_button" && live.push_button_pressed != null ? !live.push_button_pressed : null));
+
+        let pinBadge = `<span class="badge pending">Pending HW</span>`;
+        let reading = v.status_note || "Pending HW";
+        if (active) {
+          if (raw === null || raw === undefined) {
+            pinBadge = `<span class="badge warn">Waiting for Core</span>`;
+            reading = "Start Robot Core to monitor";
+          } else {
+            const triggered = v.active_low ? !raw : raw;
+            pinBadge = `<span class="badge ${raw ? "ok" : "danger"}">${raw ? "HIGH (1)" : "LOW (0)"}</span>`;
+            if (k === "estop") reading = raw ? "NORMAL (Released)" : "TRIGGERED (Ch 8 E-STOP!)";
+            else if (k === "push_button") reading = triggered ? "PRESSED" : "RELEASED";
+            else reading = triggered ? "ACTIVE / TRIGGERED" : "IDLE";
+          }
         }
-        return `<tr>
-          <td><strong>${k}</strong></td>
-          <td>${v.vmx_channel != null ? `Ch ${v.vmx_channel} (${v.bank || ""})` : (v.bus || "—")}</td>
-          <td><span class="badge ${v.installed ? "ok" : "pending"}">${v.installed ? "Wired" : "Pending HW"}</span></td>
+        return `<tr data-dio-sec="digital_inputs" data-dio-key="${k}">
+          <td><strong>${k}</strong><div class="muted">${v.active_low ? "Active-Low" : "Active-High"}</div></td>
+          <td>${isDirectDio ? `<input type="number" min="0" max="21" class="mini-input dio-ch-inp" value="${v.vmx_channel ?? ""}" placeholder="0-21">` : (v.bus || "Bus/Analog")}</td>
+          <td>${isDirectDio ? `<input type="checkbox" class="dio-en-chk" ${active ? "checked" : ""}>` : `<span class="badge pending">Bus</span>`}</td>
+          <td>${pinBadge}</td>
           <td>${reading}</td>
         </tr>`;
       })
       .join("");
+
+    // Bind inline channel/enable editors to state.gpioConfig
+    ["gpio-outputs-body", "gpio-inputs-body"].forEach((tid) => {
+      $(tid).querySelectorAll("tr[data-dio-key]").forEach((tr) => {
+        const sec = tr.dataset.dioSec;
+        const key = tr.dataset.dioKey;
+        const chInp = tr.querySelector(".dio-ch-inp");
+        const enChk = tr.querySelector(".dio-en-chk");
+        if (chInp) {
+          chInp.addEventListener("change", () => {
+            const val = chInp.value === "" ? null : Number(chInp.value);
+            state.gpioConfig[sec][key].vmx_channel = val;
+            if (val != null) state.gpioConfig[sec][key].bank = val >= 12 ? "HiCurrDIO" : "FlexDIO";
+          });
+        }
+        if (enChk) {
+          enChk.addEventListener("change", () => {
+            state.gpioConfig[sec][key].installed = enChk.checked;
+            state.gpioConfig[sec][key].enabled = enChk.checked;
+          });
+        }
+      });
+    });
 
     $("gpio-actuators-body").innerHTML = `
       <tr><td><strong>DC Drive Motors (M0, M1)</strong></td><td>Titan CAN ID 42</td><td><span class="badge ok">Installed (2WD)</span></td></tr>
@@ -746,6 +1123,72 @@
       <tr><td><strong>Gripper</strong></td><td>VMX Servo</td><td><span class="badge pending">Pending HW</span></td></tr>
       <tr><td><strong>Light Tower</strong></td><td>studica_control LightTower</td><td><span class="badge pending">Pending HW</span></td></tr>`;
   }
+
+  async function loadGpioConfig() {
+    const { data } = await api("/api/v1/gpio/config");
+    if (!data?.config) return;
+    renderGpioTables(data.config, data.live_dio || {}, data.dio_channels || {});
+    updateDriverBadges({ titan_connected: data.titan_connected, drive_bridge_connected: data.titan_connected });
+  }
+
+  $("btn-gpio-refresh").addEventListener("click", loadGpioConfig);
+
+  $("btn-add-gpio-pin").addEventListener("click", () => {
+    if (!state.gpioConfig) return;
+    const rawName = ($("inp-new-gpio-name").value || "").trim().toLowerCase().replace(/[^a-z0-9_]/g, "_");
+    const ch = Number($("inp-new-gpio-ch").value);
+    const kind = $("sel-new-gpio-type").value;
+    const actLow = $("chk-new-gpio-actlow").checked;
+    if (!rawName) { showToast("Enter a pin name first (e.g. aux_led).", true); return; }
+    if (!Number.isInteger(ch) || ch < 0 || ch > 21) { showToast("VMX channel must be an integer 0..21.", true); return; }
+
+    const bank = ch >= 12 ? "HiCurrDIO" : "FlexDIO";
+    if (kind === "output") {
+      state.gpioConfig.digital_outputs = state.gpioConfig.digital_outputs || {};
+      state.gpioConfig.digital_outputs[rawName] = {
+        installed: true,
+        enabled: true,
+        vmx_channel: ch,
+        bank,
+        active_high: !actLow,
+        topic_cmd: `/${rawName}/cmd`,
+        topic_state: `/${rawName}/state`,
+      };
+    } else {
+      state.gpioConfig.digital_inputs = state.gpioConfig.digital_inputs || {};
+      state.gpioConfig.digital_inputs[rawName] = {
+        installed: true,
+        enabled: true,
+        vmx_channel: ch,
+        bank,
+        active_low: actLow,
+        interrupt_edge: "falling",
+        debounce_ms: 50,
+        topic_state: `/${rawName}/state`,
+      };
+    }
+    $("inp-new-gpio-name").value = "";
+    renderGpioTables(state.gpioConfig, state.lastLiveDio || {}, state.lastDioChannels || {});
+    showToast(`Added ${rawName} on VMX Ch ${ch} (${bank}). Click 'Save & Apply GPIO to Robot' to activate.`);
+  });
+
+  $("btn-gpio-apply").addEventListener("click", async () => {
+    if (!state.gpioConfig) return;
+    showToast("Saving GPIO config, pushing to robot & restarting studica_control...");
+    const { ok, data } = await api("/api/v1/gpio/apply", {
+      method: "POST",
+      body: JSON.stringify(state.gpioConfig),
+    });
+    if (ok && data.core_restarted) {
+      showToast("GPIO saved, pushed to robot & studica_control restarted! Monitoring live.");
+      setTimeout(loadGpioConfig, 2200);
+    } else if (ok) {
+      showToast(`GPIO saved locally. Robot note: ${data.detail || "Connect robot in Tab 1"}`, true);
+    } else {
+      const errMsg = data?.detail?.errors ? data.detail.errors.join("; ") : (data?.error || "GPIO validation failed");
+      showToast(errMsg, true);
+    }
+  });
 
   // ==================== TAB 6: SENSORS & SENSOR POSITIONING ====================
   async function loadSensorsTab() {
@@ -918,7 +1361,15 @@
         const msg = JSON.parse(ev.data);
         if (msg.type === "heartbeat") {
           updateSafetyBar(msg.health);
+          updateDriverBadges(msg.health);
           if (msg.telemetry?.motors && state.activeTab === "motor") renderMotorTable(msg.telemetry.motors);
+          if (msg.telemetry?.dio && state.activeTab === "gpio" && state.gpioConfig) {
+            state.lastLiveDio = msg.telemetry.dio;
+            state.lastDioChannels = msg.telemetry.dio_channels || {};
+            // Live-update state/reading cells without clobbering user input focus
+            const focused = document.activeElement?.closest("#panel-gpio input");
+            if (!focused) renderGpioTables(state.gpioConfig, state.lastLiveDio, state.lastDioChannels);
+          }
           if (msg.gamepad && state.activeTab === "controller") renderController({ ...state.controller, ...msg.gamepad });
           if (msg.install?.current_job && state.activeTab === "setup") renderInstallJob(msg.install.current_job);
           if (msg.telemetry && state.activeTab === "slam") {

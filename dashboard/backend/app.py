@@ -94,7 +94,8 @@ class DriveCmdVelReq(BaseModel):
 
 class DIOCmdReq(BaseModel):
     name: str
-    value: bool
+    value: bool = False
+    action: str = Field(default="set", pattern="^(set|toggle|pulse)$")
 
 
 class NavGoalReq(BaseModel):
@@ -195,6 +196,11 @@ app = FastAPI(title="RDMS — Studica WorldSkills AMR Dashboard", version=get_pr
 @app.on_event("startup")
 async def _on_startup() -> None:
     runtime.start_background(asyncio.get_running_loop())
+    try:
+        hwio = load_yaml(_resolve_user_config("hardware_io.yaml", "robot/configuration/hardware_io.yaml"))
+        runtime.ros2.sync_dio_config(hwio)
+    except Exception:
+        pass
 
 
 @app.on_event("shutdown")
@@ -220,6 +226,8 @@ def api_health() -> dict[str, Any]:
         "estop_latched": bool(ros_snap["dio"]["estop_latched"] or ros_snap["software_estop_engaged"]),
         "estop_ch8_normal": ros_snap["dio"]["estop_signal_normal"],
         "ros2_running": ros_snap["ros2_running"],
+        "titan_connected": bool(ros_snap.get("titan_connected", False)),
+        "drive_bridge_connected": bool(ros_snap.get("drive_bridge_connected", False)),
         "active_errors_count": len(ros_snap["active_errors"]),
         "active_errors": ros_snap["active_errors"],
         "theme": runtime.ui_theme,
@@ -431,10 +439,22 @@ PY""",
     }
 
 
+def _ensure_robot_ssh_connected() -> tuple[bool, str]:
+    if runtime.robot_connected:
+        return True, ""
+    client = runtime.get_ssh_client()
+    test = client.test_connection()
+    if test.get("ok"):
+        runtime.robot_connected = True
+        return True, ""
+    return False, str(test.get("error") or "Robot is not connected via SSH. Connect in Tab 1 Setup first.")
+
+
 @app.post("/api/v1/robot/control")
 def api_robot_control(req: RobotControlActionReq) -> dict[str, Any]:
-    if not runtime.robot_connected:
-        return {"ok": False, "error": "Robot is not connected via SSH."}
+    ok_ssh, err = _ensure_robot_ssh_connected()
+    if not ok_ssh:
+        return {"ok": False, "error": err}
     res = runtime.get_ssh_client().run(
         f"bash ~/RDMS_Workspace/app/robot/scripts/rdms_robot_ctl.sh {req.action}",
         timeout=25.0,
@@ -495,6 +515,39 @@ def api_motor_stop() -> dict[str, Any]:
     return runtime.ros2.stop_all_motors()
 
 
+@app.post("/api/v1/motors/reset-encoders")
+def api_motor_reset_encoders() -> dict[str, Any]:
+    return runtime.ros2.reset_encoders()
+
+
+@app.post("/api/v1/mechanical/apply")
+def api_mechanical_apply(cfg: dict[str, Any]) -> dict[str, Any]:
+    errors = validate_mechanical_config(cfg)
+    if errors:
+        raise HTTPException(status_code=422, detail={"errors": errors})
+    dst = WORKSPACE_DIR / "config/user/mechanical.yaml"
+    save_yaml(dst, cfg)
+
+    ok_ssh, err = _ensure_robot_ssh_connected()
+    gen_res = api_generate_ros_configs(push_to_robot=ok_ssh)
+    restarted = False
+    restart_out = ""
+    if ok_ssh:
+        r = runtime.get_ssh_client().run(
+            "bash ~/RDMS_Workspace/app/robot/scripts/rdms_robot_ctl.sh start-core",
+            timeout=25.0,
+        )
+        restarted = r.exit_code == 0
+        restart_out = r.stdout or r.stderr
+    return {
+        "ok": True,
+        "saved_to": str(dst),
+        "pushed_to_robot": bool(gen_res.get("pushed_to_robot")),
+        "core_restarted": restarted,
+        "detail": restart_out if restarted else (err or "Saved locally."),
+    }
+
+
 @app.post("/api/v1/drive/cmd_vel")
 def api_drive_cmd_vel(req: DriveCmdVelReq) -> dict[str, Any]:
     if runtime.ros2.software_estop_engaged or runtime.ros2.telemetry["dio"].get("estop_latched"):
@@ -527,15 +580,81 @@ def api_controller_save_profile(cfg: dict[str, Any]) -> dict[str, Any]:
 
 
 # --- TAB 5: GPIO & ACTUATORS ---
+def _validate_hardware_io_pins(cfg: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    used: dict[int, str] = {}
+    for section in ("digital_outputs", "digital_inputs"):
+        for name, item in (cfg.get(section) or {}).items():
+            if not isinstance(item, dict):
+                continue
+            if item.get("installed") and item.get("enabled") and item.get("vmx_channel") is not None:
+                ch = int(item["vmx_channel"])
+                if not (0 <= ch <= 21):
+                    errors.append(f"Pin '{name}' has invalid VMX DIO channel {ch} (must be 0..21).")
+                elif ch in used:
+                    errors.append(f"Duplicate active VMX DIO channel {ch} used by both '{used[ch]}' and '{name}'.")
+                else:
+                    used[ch] = name
+    return errors
+
+
 @app.get("/api/v1/gpio/config")
 def api_gpio_config() -> dict[str, Any]:
     hwio = load_yaml(_resolve_user_config("hardware_io.yaml", "robot/configuration/hardware_io.yaml"))
-    return {"config": hwio, "live_dio": runtime.ros2.get_snapshot()["dio"]}
+    runtime.ros2.sync_dio_config(hwio)
+    snap = runtime.ros2.get_snapshot()
+    return {
+        "config": hwio,
+        "live_dio": snap["dio"],
+        "dio_channels": snap.get("dio_channels", {}),
+        "titan_connected": bool(snap.get("titan_connected", False)),
+        "ros2_running": bool(snap.get("ros2_running", False)),
+    }
+
+
+@app.put("/api/v1/gpio/config")
+def api_put_gpio_config(cfg: dict[str, Any]) -> dict[str, Any]:
+    errors = _validate_hardware_io_pins(cfg)
+    if errors:
+        raise HTTPException(status_code=422, detail={"errors": errors})
+    dst = WORKSPACE_DIR / "config/user/hardware_io.yaml"
+    save_yaml(dst, cfg)
+    runtime.ros2.sync_dio_config(cfg)
+    return {"ok": True, "saved_to": str(dst)}
+
+
+@app.post("/api/v1/gpio/apply")
+def api_apply_gpio_config(cfg: dict[str, Any]) -> dict[str, Any]:
+    errors = _validate_hardware_io_pins(cfg)
+    if errors:
+        raise HTTPException(status_code=422, detail={"errors": errors})
+    dst = WORKSPACE_DIR / "config/user/hardware_io.yaml"
+    save_yaml(dst, cfg)
+    runtime.ros2.sync_dio_config(cfg)
+
+    ok_ssh, err = _ensure_robot_ssh_connected()
+    gen_res = api_generate_ros_configs(push_to_robot=ok_ssh)
+    restarted = False
+    restart_out = ""
+    if ok_ssh:
+        r = runtime.get_ssh_client().run(
+            "bash ~/RDMS_Workspace/app/robot/scripts/rdms_robot_ctl.sh start-core",
+            timeout=25.0,
+        )
+        restarted = r.exit_code == 0
+        restart_out = r.stdout or r.stderr
+    return {
+        "ok": True,
+        "saved_to": str(dst),
+        "pushed_to_robot": bool(gen_res.get("pushed_to_robot")),
+        "core_restarted": restarted,
+        "detail": restart_out if restarted else (err or "Saved locally."),
+    }
 
 
 @app.post("/api/v1/gpio/output")
 def api_gpio_output(req: DIOCmdReq) -> dict[str, Any]:
-    return runtime.ros2.set_dio_output(req.name, req.value)
+    return runtime.ros2.set_dio_output(req.name, req.value, action=req.action)
 
 
 # --- TAB 6: SENSORS & SENSOR POSITIONING ---
