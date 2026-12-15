@@ -44,13 +44,15 @@ exec bash /opt/rdms-studica/installers/common/deploy_student_laptop.sh --mode of
 EOF
 chmod +x "$PKG_ROOT/usr/bin/rdms-setup"
 
-# /usr/bin/rdms-vscode-setup — Install/update VS Code + GitHub Copilot + ROS + C/C++ + RDMS Extension
-cat > "$PKG_ROOT/usr/bin/rdms-vscode-setup" << 'EOF'
+# /usr/bin/rdms-vscode-setup — Only included in v1.6+ VS Code Robotics Studio editions
+if [ -f "$PKG_ROOT/opt/rdms-studica/installers/common/install_vscode_suite.sh" ]; then
+    cat > "$PKG_ROOT/usr/bin/rdms-vscode-setup" << 'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 exec bash /opt/rdms-studica/installers/common/install_vscode_suite.sh --mode online "$@"
 EOF
-chmod +x "$PKG_ROOT/usr/bin/rdms-vscode-setup"
+    chmod +x "$PKG_ROOT/usr/bin/rdms-vscode-setup"
+fi
 
 # /usr/bin/rdms-dashboard — Initializes ~/RDMS_Workspace on first run, then launches dashboard
 cat > "$PKG_ROOT/usr/bin/rdms-dashboard" << 'EOF'
