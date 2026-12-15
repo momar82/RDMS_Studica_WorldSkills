@@ -1,7 +1,7 @@
 # RDMS — Studica WorldSkills AMR Platform
 
-**Robotics Deployment, Management & Control System (`RDMS_Studica_WorldSkills`) — v0.1.0**  
-A complete, offline-first robotics deployment, configuration, diagnostics, 2D SLAM, and offloaded 3D VSLAM platform for the **Studica WorldSkills Autonomous Mobile Robot (VMX-pi + Titan + ROS 2 Humble)**.
+**Robotics Deployment, Management & Control System (`RDMS_Studica_WorldSkills`) — v1.6.0**  
+A complete, offline-first robotics deployment, configuration, diagnostics, 2D SLAM, offloaded 3D VSLAM, **VS Code Extension**, and **Python SDK (`rdms_api`)** platform for the **Studica WorldSkills Autonomous Mobile Robot (VMX-pi + Titan + ROS 2 Humble)**.
 
 ---
 
@@ -9,22 +9,24 @@ A complete, offline-first robotics deployment, configuration, diagnostics, 2D SL
 
 - **Option 1 — Ubuntu `.deb` Package (Recommended, 100% Offline-Capable):**
   ```bash
-  sudo apt install ./release/rdms-studica-dashboard_0.1.0_amd64.deb
+  sudo apt install ./release/rdms-studica-dashboard_1.6.0_amd64.deb
+  rdms-vscode-setup   # Installs VS Code (if missing), Copilot, ROS, C/C++, Python & RDMS Extension
   ```
 - **Option 2 — Offline `.zip` Bundle (Zero Internet on Laptop & Robot):**
   ```bash
   unzip release/RDMS_Offline.zip -d ~/rdms_install
   bash ~/rdms_install/installers/common/deploy_student_laptop.sh --mode offline --workspace-action preserve --deploy-robot
   ```
-- **Option 3 — Online `.zip` Bundle:**
+- **Option 3 — Online `.zip` Bundle (Includes VS Code + Core Extensions):**
   ```bash
   unzip release/RDMS_Online.zip -d ~/rdms_install
-  bash ~/rdms_install/installers/common/deploy_student_laptop.sh --mode online --workspace-action preserve --deploy-robot
+  bash ~/rdms_install/installers/common/deploy_student_laptop.sh --mode online --with-vscode --workspace-action preserve --deploy-robot
   ```
 
-Setup automatically creates **two Ubuntu Desktop shortcuts**:
+Setup automatically creates **three Ubuntu Desktop shortcuts**:
 1. **`RDMS Studica AMR Dashboard`** — launches the offline-first 9-tab dashboard.
-2. **`RDMS Workspace Folder`** — opens `~/RDMS_Workspace/` (user YAML configs, saved maps, generated ROS 2 configs, logs).
+2. **`RDMS VS Code Robotics Studio`** — opens `~/RDMS_Workspace/RDMS_Studica.code-workspace` in VS Code with the embedded 9-tab RDMS extension, `rdms_api` IntelliSense, ROS, C/C++, and GitHub Copilot.
+3. **`RDMS Workspace Folder`** — opens `~/RDMS_Workspace/` (missions, user YAML configs, saved maps, generated ROS 2 configs, logs).
 
 ---
 
@@ -36,6 +38,8 @@ Setup automatically creates **two Ubuntu Desktop shortcuts**:
 | [OFFLINE_INSTALLATION_GUIDE.md](OFFLINE_INSTALLATION_GUIDE.md) | Air-gapped `x86_64` + `aarch64` installation, SHA-256 verification & Workspace Guard |
 | [ROBOT_DEPLOYMENT_GUIDE.md](ROBOT_DEPLOYMENT_GUIDE.md) | Tab 1 **Robot Clean & Fresh Setup Wizard**, CLI SSH transfer, `rdms_robot_ctl.sh` |
 | [DASHBOARD_USER_GUIDE.md](DASHBOARD_USER_GUIDE.md) | Complete 9-tab visual tutorial with **12 labeled screenshots** & **10 HD MP4 demo videos** |
+| [docs/dashboard/VSCODE_EXTENSION_GUIDE.md](docs/dashboard/VSCODE_EXTENSION_GUIDE.md) | **v1.6:** VS Code Robotics Studio, Copilot + ROS + C/C++ setup, and embedded RDMS `.vsix` extension |
+| [docs/software/PYTHON_API_GUIDE.md](docs/software/PYTHON_API_GUIDE.md) | **v1.6:** Complete `rdms_api` Python SDK guide (Config, Drive, Sensors, 2D SLAM, Nav2 & 3D VSLAM) |
 | [NETWORK_CONFIGURATION.md](NETWORK_CONFIGURATION.md) | Development Ethernet vs. Competition `vmx-1234` Hotspot, CycloneDDS & MacBook Git sync |
 | [HARDWARE_CONFIGURATION.md](HARDWARE_CONFIGURATION.md) | Separated `mechanical.yaml` vs. `sensors.yaml` vs. `hardware_io.yaml` & Ch 8 E-Stop safety |
 | [SLAM_GUIDE.md](SLAM_GUIDE.md) | 2D `slam_toolbox` mapping, map saving/loading, AMCL localization & Nav2 |

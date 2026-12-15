@@ -59,9 +59,12 @@ __pycache__/
 .pytest_cache/
 .coverage
 
-# Frontend tooling
+# Frontend & VS Code extension build artifacts
 node_modules/
 dist/
+vscode-extension/out/
+*.vsix
+vscode_offline/
 
 # OS & editor clutter
 .DS_Store

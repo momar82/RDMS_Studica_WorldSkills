@@ -8,13 +8,14 @@
 
 ## 1. Choose Your Installation Package
 
-RDMS provides **three** verified release formats under `release/`:
+RDMS v1.6 provides **four** verified release artifacts under `release/`:
 
 | Release Artifact | Best For | Internet Required? |
 | :--- | :--- | :--- |
-| **`rdms-studica-dashboard_0.1.0_amd64.deb`** (41 MB) | **Easiest 1-click Ubuntu Student Laptop install** (includes bundled `x86_64` + `aarch64` wheels, `/usr/bin/rdms-dashboard`, `/usr/bin/rdms-setup`, App Menu icon, and both Desktop shortcuts) | **No** (100% offline-capable once base Ubuntu/ROS 2 deps exist) |
-| **`RDMS_Offline.zip`** (41 MB) | Air-gapped classroom/competition USB deployment without requiring `sudo apt` | **No** (zero internet on laptop and robot) |
-| **`RDMS_Online.zip`** (160 KB) | Lightweight distribution when the student laptop has internet access | Laptop: Yes / **Robot: Never** |
+| **`rdms-studica-dashboard_1.6.0_amd64.deb`** (45 MB) | **Easiest 1-click Ubuntu Student Laptop install** (includes bundled `x86_64` + `aarch64` wheels, `rdms-studica-amr-1.6.0.vsix`, `/usr/bin/rdms-dashboard`, `/usr/bin/rdms-setup`, `/usr/bin/rdms-vscode-setup`, and Desktop shortcuts) | **No** for RDMS & `.vsix` (internet only for optional `rdms-vscode-setup` Copilot/VS Code download) |
+| **`RDMS_Offline.zip`** (48 MB) | Air-gapped classroom/competition USB deployment without requiring `sudo apt` | **No** (zero internet on laptop and robot) |
+| **`RDMS_Online.zip`** (7.0 MB) | Lightweight distribution when the student laptop has internet access | Laptop: Yes / **Robot: Never** |
+| **`rdms-studica-amr-1.6.0.vsix`** (20 KB) | Standalone VS Code extension package (`code --install-extension rdms-studica-amr-1.6.0.vsix`) | **No** (100% offline) |
 
 ---
 
@@ -37,20 +38,25 @@ RDMS provides **three** verified release formats under `release/`:
 
 ## 3. Method A: Installing via Ubuntu `.deb` Package (Recommended)
 
-Copy `rdms-studica-dashboard_0.1.0_amd64.deb` onto the student laptop and run:
+Copy `rdms-studica-dashboard_1.6.0_amd64.deb` onto the student laptop and run:
 
 ```bash
-sha256sum -c rdms-studica-dashboard_0.1.0_amd64.deb.sha256
-sudo apt install ./rdms-studica-dashboard_0.1.0_amd64.deb
+sha256sum -c rdms-studica-dashboard_1.6.0_amd64.deb.sha256
+sudo apt install ./rdms-studica-dashboard_1.6.0_amd64.deb
+# Optional (with internet): install VS Code (if missing) + GitHub Copilot + ROS + C/C++ + Python + RDMS Extension:
+rdms-vscode-setup
 ```
 
 What happens automatically:
-1. Installs the complete RDMS platform + bundled `x86_64` laptop wheels + bundled `aarch64` robot wheels into `/opt/rdms-studica/`.
-2. Installs CLI commands `/usr/bin/rdms-dashboard` and `/usr/bin/rdms-setup`.
+1. Installs the complete RDMS platform, `rdms_api` Python SDK, bundled `x86_64` laptop wheels, bundled `aarch64` robot wheels, and `rdms-studica-amr-1.6.0.vsix` into `/opt/rdms-studica/`.
+2. Installs CLI commands `/usr/bin/rdms-dashboard`, `/usr/bin/rdms-setup`, and `/usr/bin/rdms-vscode-setup`.
 3. Initializes `~/RDMS_Workspace/` (preserving any existing student files!) and generates validated ROS 2 configs under `~/RDMS_Workspace/config/generated/`.
-4. Creates **two Desktop Shortcuts** on `~/Desktop/`:
-   - **`RDMS Studica AMR Dashboard`** — starts the local FastAPI + ROS 2 backend and opens the dashboard window.
-   - **`RDMS Workspace Folder`** — opens `~/RDMS_Workspace/` directly in the Ubuntu file manager (configs, saved maps, logs, backups).
+4. Creates **Desktop Shortcuts** on `~/Desktop/`:
+   - **`RDMS Studica AMR Dashboard`** — starts the local FastAPI + ROS 2 backend and opens the standalone 9-tab dashboard window.
+   - **`RDMS VS Code Robotics Studio`** — opens `~/RDMS_Workspace/RDMS_Studica.code-workspace` in VS Code with the embedded 9-tab RDMS extension, `rdms_api` IntelliSense, and GitHub Copilot (sign in once with your verified GitHub account in VS Code).
+   - **`RDMS Workspace Folder`** — opens `~/RDMS_Workspace/` directly in the Ubuntu file manager (missions, configs, saved maps, logs, backups).
+
+> See [docs/dashboard/VSCODE_EXTENSION_GUIDE.md](docs/dashboard/VSCODE_EXTENSION_GUIDE.md) and [docs/software/PYTHON_API_GUIDE.md](docs/software/PYTHON_API_GUIDE.md) for VS Code, GitHub Copilot sign-in, and Python SDK tutorials.
 
 ---
 

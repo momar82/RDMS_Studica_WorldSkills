@@ -23,6 +23,7 @@ DEPLOY_ROBOT="false"
 ROBOT_IP="172.22.11.2"
 ROBOT_USER="vmx"
 SKIP_APT=""
+SETUP_VSCODE="auto"
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -34,8 +35,10 @@ while [[ $# -gt 0 ]]; do
         --robot-ip) ROBOT_IP="$2"; shift 2 ;;
         --robot-user) ROBOT_USER="$2"; shift 2 ;;
         --skip-apt) SKIP_APT="--skip-apt"; shift ;;
+        --with-vscode) SETUP_VSCODE="online"; shift ;;
+        --skip-vscode) SETUP_VSCODE="skip"; shift ;;
         -h|--help)
-            echo "Usage: $0 [--mode offline|online] [--workspace-action preserve|clean|prompt] [--confirm-clean] [--deploy-robot] [--robot-ip IP] [--robot-user USER] [--skip-apt]"
+            echo "Usage: $0 [--mode offline|online] [--workspace-action preserve|clean|prompt] [--confirm-clean] [--deploy-robot] [--robot-ip IP] [--robot-user USER] [--skip-apt] [--with-vscode|--skip-vscode]"
             exit 0
             ;;
         *) echo "Unknown argument: $1"; exit 1 ;;
@@ -71,6 +74,10 @@ fi
 if [ -d "$BUNDLE_ROOT/packages/laptop_x86_64/wheels" ]; then
     mkdir -p "$WS_DIR/packages/laptop_x86_64/wheels"
     cp -a "$BUNDLE_ROOT/packages/laptop_x86_64/wheels/." "$WS_DIR/packages/laptop_x86_64/wheels/"
+fi
+if [ -d "$BUNDLE_ROOT/packages/vscode" ]; then
+    mkdir -p "$WS_DIR/packages/vscode"
+    cp -a "$BUNDLE_ROOT/packages/vscode/." "$WS_DIR/packages/vscode/"
 fi
 
 # 2. Generate derived ROS 2 configuration files from versioned user YAMLs
@@ -125,7 +132,7 @@ mkdir -p "\$WS/logs"
 # Start backend server if not already listening
 if ! curl -sf "\${URL}/api/v1/health" >/dev/null 2>&1; then
     (cd "\$WS/app" && nohup "\$WS/bin/rdms-python" -m application.main --host "\$HOST" --port "\$PORT" --workspace "\$WS" \
-        </dev/null >> "\$WS/logs/dashboard_server.log" 2>&1 &)
+        </dev/null >> "\$WS/logs/dashboard_server.log" 2>&1 &) >/dev/null 2>&1
     for _ in \$(seq 1 25); do
         if curl -sf "\${URL}/api/v1/health" >/dev/null 2>&1; then
             break
@@ -196,6 +203,15 @@ fi
 echo "[LAPTOP] [SUCCESS] App desktop shortcut installed:       ${HOME}/Desktop/RDMS_Studica_Dashboard.desktop"
 echo "[LAPTOP] [SUCCESS] Workspace folder shortcut installed:  ${HOME}/Desktop/RDMS_Workspace.desktop"
 echo "[LAPTOP] [SUCCESS] App menu entry installed:             ${HOME}/.local/share/applications/rdms-studica-dashboard.desktop"
+
+# 4b. VS Code Robotics Studio, Core Extensions & Bundled RDMS .vsix Extension
+if [ "$SETUP_VSCODE" != "skip" ] && [ -f "$SCRIPT_DIR/install_vscode_suite.sh" ]; then
+    VSCODE_MODE="$MODE"
+    [ "$SETUP_VSCODE" = "online" ] && VSCODE_MODE="online"
+    echo "[LAPTOP] [INFO] Configuring VS Code Robotics Studio & RDMS Dashboard extension (mode=$VSCODE_MODE)..."
+    bash "$SCRIPT_DIR/install_vscode_suite.sh" --mode "$VSCODE_MODE" --workspace-dir "$WS_DIR" || \
+        echo "[LAPTOP] [WARNING] VS Code setup encountered a non-fatal warning; run 'rdms-vscode-setup' anytime."
+fi
 
 # 5. Optional Robot Deployment (Zero robot internet required)
 if [ "$DEPLOY_ROBOT" = "true" ]; then

@@ -942,8 +942,22 @@
     ws.onclose = () => setTimeout(connectWebSocket, 2500);
   }
 
-  // Initial load
+  // Initial load + deep-link support for VS Code extension (?tab=<id>&wizard=fresh)
   refreshHealth();
   loadSetupTab();
   connectWebSocket();
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const reqTab = params.get("tab");
+    if (reqTab) {
+      const btn = document.querySelector(`.tab-btn[data-tab="${reqTab}"]`);
+      if (btn) btn.click();
+    }
+    if (params.get("wizard") === "fresh") {
+      setTimeout(() => {
+        const wBtn = $("btn-open-robot-fresh-wizard");
+        if (wBtn) wBtn.click();
+      }, 300);
+    }
+  } catch (_) {}
 })();

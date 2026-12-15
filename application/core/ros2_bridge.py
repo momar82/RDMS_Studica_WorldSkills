@@ -102,12 +102,9 @@ class ROS2Bridge:
     def stop(self) -> None:
         self._running = False
         self.stop_vslam_laptop()
-        if self._node is not None:
-            try:
-                self._node.destroy_node()
-            except Exception:
-                pass
-            self._node = None
+        if self._thread is not None and self._thread.is_alive() and self._thread is not threading.current_thread():
+            self._thread.join(timeout=1.5)
+        self._thread = None
 
     def _spin_ros(self) -> None:
         try:
@@ -157,6 +154,16 @@ class ROS2Bridge:
             self.record_error("ros2_bridge", f"ROS 2 native bridge error: {exc}")
             with self._lock:
                 self.telemetry["ros2_running"] = False
+        finally:
+            node = self._node
+            self._node = None
+            with self._lock:
+                self.telemetry["ros2_running"] = False
+            if node is not None:
+                try:
+                    node.destroy_node()
+                except Exception:
+                    pass
 
     def _on_battery(self, msg: Any) -> None:
         with self._lock:

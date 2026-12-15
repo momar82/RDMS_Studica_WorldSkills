@@ -1,0 +1,67 @@
+{
+  "RDMS StudicaRobot Mission Template": {
+    "prefix": "rdms-init",
+    "body": [
+      "from rdms_api import StudicaRobot",
+      "",
+      "with StudicaRobot(host=\"${1:172.22.11.2}\") as robot:",
+      "    print(\"Health:\", robot.health())",
+      "    print(\"Battery:\", robot.battery.voltage, \"V\")",
+      "    $0"
+    ],
+    "description": "Create a safe StudicaRobot context manager block (auto-stops motors on exit)"
+  },
+  "RDMS Configure Drive & Sensors": {
+    "prefix": "rdms-config",
+    "body": [
+      "robot.config.set_drive_type(",
+      "    \"${1|2wd_diff,4wd_diff,4wd_mecanum,3wd_omni|}\",",
+      "    wheel_diameter_mm=${2:100.0},",
+      "    track_width_mm=${3:235.0},",
+      ").set_sensor_mount(\"lidar_main\", x_m=${4:0.08}, y_m=${5:0.0}, z_m=${6:0.18}, yaw_deg=${7:0.0})",
+      "robot.config.save_and_generate()",
+      "$0"
+    ],
+    "description": "Configure separated mechanical geometry and sensor mounting extrinsics"
+  },
+  "RDMS Safe Closed-Loop Drive": {
+    "prefix": "rdms-drive",
+    "body": [
+      "if robot.lidar.is_path_clear(min_clearance_m=${1:0.50}):",
+      "    robot.drive.move_distance(${2:0.5}, speed=${3:0.20}, confirmed=True)",
+      "    robot.drive.turn_angle(${4:90.0}, angular_speed=${5:0.45}, confirmed=True)",
+      "$0"
+    ],
+    "description": "Check YDLidar clearance and execute closed-loop drive + turn"
+  },
+  "RDMS 2D SLAM & Nav2": {
+    "prefix": "rdms-slam",
+    "body": [
+      "robot.start_core()",
+      "robot.start_lidar()",
+      "robot.slam.start_mapping()",
+      "# Save map after teleop mapping:",
+      "# robot.slam.save_map(\"${1:competition_arena}\")",
+      "$0"
+    ],
+    "description": "Start Studica core, YDLidar, and 2D slam_toolbox mapping"
+  },
+  "RDMS 3D VSLAM (Orbbec + Laptop RTAB-Map)": {
+    "prefix": "rdms-vslam",
+    "body": [
+      "robot.slam.stop()",
+      "robot.vslam.start(offload_on_laptop=True, start_camera=True)",
+      "$0"
+    ],
+    "description": "Start Orbbec Gemini E 3D VSLAM offloaded to the student laptop"
+  },
+  "RDMS Nav2 Autonomous Waypoints": {
+    "prefix": "rdms-nav",
+    "body": [
+      "robot.nav.start()",
+      "robot.nav.follow_waypoints([(${1:1.0}, ${2:0.0}, ${3:0.0}), (${4:0.0}, ${5:0.0}, ${6:0.0})], confirmed=True)",
+      "$0"
+    ],
+    "description": "Start Nav2 and follow supervised waypoints"
+  }
+}

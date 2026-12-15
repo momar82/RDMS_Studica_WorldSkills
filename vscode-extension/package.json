@@ -1,0 +1,190 @@
+{
+  "name": "rdms-studica-amr",
+  "displayName": "RDMS Studica WorldSkills AMR",
+  "description": "Embedded 9-tab Robotics Dashboard, Robot Fresh Setup Wizard, Live ROS 2 Telemetry, Emergency Stop, and Python API tooling for the Studica WorldSkills Autonomous Mobile Robot.",
+  "version": "1.6.0",
+  "publisher": "qstss-robotics",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/qstss-robotics/RDMS_Studica_WorldSkills"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other",
+    "Visualization",
+    "Snippets"
+  ],
+  "keywords": [
+    "robotics",
+    "ros2",
+    "studica",
+    "worldskills",
+    "amr",
+    "slam",
+    "vslam"
+  ],
+  "icon": "media/rdms-icon.png",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "rdms-studica",
+          "title": "RDMS Studica AMR",
+          "icon": "media/rdms-activity.svg"
+        }
+      ]
+    },
+    "views": {
+      "rdms-studica": [
+        {
+          "id": "rdms.statusView",
+          "name": "Robot & Live Telemetry"
+        },
+        {
+          "id": "rdms.actionsView",
+          "name": "Dashboard & Robot Controls"
+        },
+        {
+          "id": "rdms.configsView",
+          "name": "Robot Configurations (YAML)"
+        },
+        {
+          "id": "rdms.mapsView",
+          "name": "Saved Maps & Python Examples"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "rdms.openDashboard",
+        "title": "RDMS: Open 9-Tab Robotics Dashboard",
+        "icon": "$(dashboard)"
+      },
+      {
+        "command": "rdms.openFreshWizard",
+        "title": "RDMS: Robot Clean & Fresh Setup Wizard",
+        "icon": "$(wrench)"
+      },
+      {
+        "command": "rdms.refreshAll",
+        "title": "RDMS: Refresh Telemetry & Views",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "rdms.connectRobot",
+        "title": "RDMS: Connect / Discover Studica Robot",
+        "icon": "$(plug)"
+      },
+      {
+        "command": "rdms.estop",
+        "title": "RDMS: Emergency Stop (Software-Interlocked)",
+        "icon": "$(stop-circle)"
+      },
+      {
+        "command": "rdms.resetEstop",
+        "title": "RDMS: Reset E-Stop Latch",
+        "icon": "$(debug-restart)"
+      },
+      {
+        "command": "rdms.robotAction",
+        "title": "RDMS: Control Robot ROS 2 Stack...",
+        "icon": "$(play-circle)"
+      },
+      {
+        "command": "rdms.generateConfigs",
+        "title": "RDMS: Validate & Generate ROS 2 Configs",
+        "icon": "$(gear)"
+      },
+      {
+        "command": "rdms.newMissionScript",
+        "title": "RDMS: New Python Mission Script (rdms_api)",
+        "icon": "$(new-file)"
+      },
+      {
+        "command": "rdms.runCurrentScript",
+        "title": "RDMS: Run Active Python Script in RDMS Environment",
+        "icon": "$(play)"
+      },
+      {
+        "command": "rdms.startBackend",
+        "title": "RDMS: Start Local Dashboard Backend",
+        "icon": "$(server-process)"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "rdms.refreshAll",
+          "when": "view == rdms.statusView || view == rdms.configsView || view == rdms.mapsView",
+          "group": "navigation"
+        },
+        {
+          "command": "rdms.openDashboard",
+          "when": "view == rdms.statusView",
+          "group": "navigation"
+        },
+        {
+          "command": "rdms.generateConfigs",
+          "when": "view == rdms.configsView",
+          "group": "navigation"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "rdms.runCurrentScript",
+          "when": "editorLangId == python",
+          "group": "navigation"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "RDMS Studica WorldSkills AMR",
+      "properties": {
+        "rdms.backendUrl": {
+          "type": "string",
+          "default": "http://127.0.0.1:8765",
+          "description": "Local RDMS FastAPI backend URL."
+        },
+        "rdms.workspacePath": {
+          "type": "string",
+          "default": "~/RDMS_Workspace",
+          "description": "Path to the RDMS Workspace directory."
+        },
+        "rdms.autoStartBackend": {
+          "type": "boolean",
+          "default": true,
+          "description": "Automatically launch the local RDMS backend when opening the Dashboard."
+        },
+        "rdms.pollIntervalMs": {
+          "type": "number",
+          "default": 4000,
+          "minimum": 1500,
+          "description": "Telemetry polling interval in milliseconds."
+        }
+      }
+    },
+    "snippets": [
+      {
+        "language": "python",
+        "path": "./snippets/rdms_python.json"
+      }
+    ]
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "package": "npx @vscode/vsce package --no-dependencies"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "@types/vscode": "^1.85.0",
+    "typescript": "^5.5.0"
+  }
+}

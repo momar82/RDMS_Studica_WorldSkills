@@ -86,6 +86,12 @@ class MotorTestReq(BaseModel):
     confirm_wheels_elevated: bool = False
 
 
+class DriveCmdVelReq(BaseModel):
+    vx: float = Field(default=0.0, ge=-1.0, le=1.0)
+    vy: float = Field(default=0.0, ge=-1.0, le=1.0)
+    wz: float = Field(default=0.0, ge=-3.0, le=3.0)
+
+
 class DIOCmdReq(BaseModel):
     name: str
     value: bool
@@ -487,6 +493,13 @@ def api_motor_test(req: MotorTestReq) -> dict[str, Any]:
 @app.post("/api/v1/motors/stop")
 def api_motor_stop() -> dict[str, Any]:
     return runtime.ros2.stop_all_motors()
+
+
+@app.post("/api/v1/drive/cmd_vel")
+def api_drive_cmd_vel(req: DriveCmdVelReq) -> dict[str, Any]:
+    if runtime.ros2.software_estop_engaged or runtime.ros2.telemetry["dio"].get("estop_latched"):
+        return {"ok": False, "error": "Motion blocked: Software-Interlocked E-Stop is engaged."}
+    return runtime.ros2.publish_cmd_vel(req.vx, req.vy, req.wz)
 
 
 # --- TAB 4: RC CONTROLLER ---

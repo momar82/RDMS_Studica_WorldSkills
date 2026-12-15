@@ -86,6 +86,14 @@ def build_offline_release(
         PROJECT_ROOT / "installers/common/deploy_student_laptop.sh",
         staging / "installers/common/deploy_student_laptop.sh",
     )
+    shutil.copy2(
+        PROJECT_ROOT / "installers/common/install_vscode_suite.sh",
+        staging / "installers/common/install_vscode_suite.sh",
+    )
+    vsix_src = RELEASE_DIR / f"rdms-studica-amr-{version}.vsix"
+    if vsix_src.is_file():
+        (staging / "packages/vscode").mkdir(parents=True, exist_ok=True)
+        shutil.copy2(vsix_src, staging / "packages/vscode" / vsix_src.name)
 
     laptop_wheels_dir = staging / "packages/laptop_x86_64/wheels"
     robot_wheels_dir = staging / "packages/robot_aarch64/wheels"

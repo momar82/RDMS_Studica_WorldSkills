@@ -1,6 +1,6 @@
 # RDMS Automated & Hardware Test Report
 
-**Version:** `0.1.0`  
+**Version:** `1.6.0`  
 **Test Date:** `2026-12-15`  
 **Environments Tested:**
 - **MacBook (Dev Host):** macOS 26.5.1 (`x86_64`), Python 3.13.7, Node v25.6.1, Google Chrome + Playwright
@@ -9,9 +9,9 @@
 
 ---
 
-## 1. Passed Software & Integration Tests (14 / 14 Pytest Passed on Ubuntu 22.04 + ROS 2 Humble)
+## 1. Passed Software & Integration Tests (22 / 22 Pytest Passed on Ubuntu 22.04 + ROS 2 Humble)
 
-Executed via `~/RDMS_Workspace/bin/rdms-python -m pytest -v tests/unit tests/integration` (`14 passed in 4.90s`):
+Executed via `~/RDMS_Workspace/bin/rdms-python -m pytest -v tests/unit tests/integration` (`22 passed in 4.26s`, 0 skipped):
 
 | Test Case | Suite | Status |
 | :--- | :--- | :---: |
@@ -24,6 +24,14 @@ Executed via `~/RDMS_Workspace/bin/rdms-python -m pytest -v tests/unit tests/int
 | `test_install_manifest_roundtrip` | Unit (`test_phase3_deployment.py`) | **PASSED** |
 | `test_dirty_student_changes_never_overwritten` (Git Sync) | Unit (`test_phase3_deployment.py`) | **PASSED** |
 | `test_offline_remote_reports_gracefully` (Git Sync Offline) | Unit (`test_phase3_deployment.py`) | **PASSED** |
+| `test_config_mechanical_and_sensors_separation_and_generation` | Unit (`test_rdms_api.py`) | **PASSED** |
+| `test_config_rejects_invalid_drive_and_dimensions` | Unit (`test_rdms_api.py`) | **PASSED** |
+| `test_context_manager_guarantees_stop_on_exception` | Unit (`test_rdms_api.py`) | **PASSED** |
+| `test_safety_confirmations_and_estop_interlock` | Unit (`test_rdms_api.py`) | **PASSED** |
+| `test_velocity_clamping_and_holonomic_vs_differential` | Unit (`test_rdms_api.py`) | **PASSED** |
+| `test_lidar_sector_clearance_and_unwired_dio_guard` | Unit (`test_rdms_api.py`) | **PASSED** |
+| `test_slam_and_vslam_mutual_exclusion` | Unit (`test_rdms_api.py`) | **PASSED** |
+| `test_vsix_package_integrity_if_built` | Unit (`test_rdms_api.py`) | **PASSED** |
 | `test_root_serves_offline_html_with_all_nine_tabs` | Integration (`test_dashboard_api.py`) | **PASSED** |
 | `test_health_and_estop_safety_interlock` (blocks motor test without confirmation & under E-Stop) | Integration (`test_dashboard_api.py`) | **PASSED** |
 | `test_mechanical_and_sensor_separation_and_ros_generation` (validates & rejects invalid drive type, generates 5 ROS 2 files) | Integration (`test_dashboard_api.py`) | **PASSED** |
@@ -39,8 +47,9 @@ Executed via `~/RDMS_Workspace/bin/rdms-python -m pytest -v tests/unit tests/int
 | **Isolated Offline Laptop Install (`RDMS_Offline.zip`)** | Student Laptop (`x86_64`) | **PASSED** — `SHA256SUMS` verified, 50 `cp310` wheels installed `--no-index`, `rclpy` + `fastapi` + `paramiko` + `evdev` + `keyring` + `zeroconf` verified, `verify_install.py` passed. |
 | **Isolated Offline Robot Install via SSH Transfer** | VMX Pi 4 (`aarch64`) | **PASSED (Zero Robot Internet)** — automatic `py_libs` overlay handled missing `python3.10-venv`; verified `numpy==1.26.4` + `cv_bridge` + `rclpy`; official VMX HAL (`/usr/local/lib/vmxpi/`) & `~/studica_ws` preserved untouched. |
 | **Workspace Guard Option B Preserve Backup (Live)** | Student Laptop (`~/RDMS_Workspace`) | **PASSED** — timestamped archive created in `~/RDMS_Backups/`, 5 user YAMLs preserved with 0 overwrites. |
-| **Ubuntu `.deb` Package Build & Inspection** | Ubuntu 22.04 `amd64` | **PASSED** — `rdms-studica-dashboard_0.1.0_amd64.deb` (41 MB) built cleanly via `dpkg-deb` with control metadata, `postinst`, bundled `x86_64` + `aarch64` wheels, `/usr/bin/rdms-dashboard`, `/usr/bin/rdms-setup`, and SHA-256 checksum. |
-| **Desktop Shortcuts Creation** | Student Laptop (`~/Desktop/`) | **PASSED** — Both `RDMS_Studica_Dashboard.desktop` (app launcher) and `RDMS_Workspace.desktop` (workspace folder shortcut) created and verified executable. |
+| **Ubuntu `.deb` Package Build & Inspection** | Ubuntu 22.04 `amd64` | **PASSED** — `rdms-studica-dashboard_1.6.0_amd64.deb` (45 MB) built cleanly via `dpkg-deb` with control metadata, `postinst`, bundled `x86_64` + `aarch64` wheels, `rdms-studica-amr-1.6.0.vsix`, `/usr/bin/rdms-dashboard`, `/usr/bin/rdms-setup`, `/usr/bin/rdms-vscode-setup`, and SHA-256 checksum. |
+| **Desktop Shortcuts & VS Code Extension Install** | Student Laptop (`~/Desktop/` + VS Code `1.149.0`) | **PASSED** — Created `RDMS_Studica_Dashboard.desktop`, `RDMS_VSCode_Studio.desktop`, `RDMS_Workspace.desktop`, and `~/RDMS_Workspace/RDMS_Studica.code-workspace`; verified `qstss-robotics.rdms-studica-amr@1.6.0`, `ms-iot.vscode-ros@0.9.2`, `ms-vscode.cpptools@1.35.6`, `ms-python.python@2026.10.0`, and built-in `github.copilot-chat@0.77.0`. |
+| **Live `rdms_api` Python SDK (Laptop & Robot)** | Laptop (`hybrid`) & VMX Pi 4 (`local_robot`, zero internet) | **PASSED** — Verified `StudicaRobot` context manager, `health()` (`version='1.6.0'`), schema validation, SLAM/VSLAM package detection, `numpy==1.26.4` + `cv_bridge` + `rclpy` compatibility, and clean exit code `0` on both architectures. |
 | **Live Non-Intrusive Robot Discovery & SSH Inspect** | Laptop → `vmx@172.22.11.2` | **PASSED** — Discovered `vmx` via mDNS, verified `Raspberry Pi 4 Model B Rev 1.5`, `Ubuntu 22.04.4 LTS`, `VMX HAL`, `studica_ws`, YDLidar (`10c4:ea60`), Orbbec Gemini E (`2bc5:055c`/`065c`), live CPU/RAM/Temp (`45.3°C`), and clock drift detection. |
 | **Live Native ROS 2 Bridge Startup** | Student Laptop (`ros2_running: true`) | **PASSED** — FastAPI server booted cleanly with native `rclpy` node running alongside WebSocket heartbeat stream. |
 

@@ -267,7 +267,7 @@ write_manifest_and_verify() {
     local target_kind="$2"
     local ws="$3"
     local rdms_py="$ws/bin/rdms-python"
-    local ver="0.1.0"
+    local ver="1.6.0"
     [ -f "$SRC_DIR/VERSION" ] && ver="$(cat "$SRC_DIR/VERSION" | tr -d '[:space:]')"
 
     local ros_distro="none"

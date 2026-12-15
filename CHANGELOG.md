@@ -2,6 +2,14 @@
 
 All notable changes to `RDMS_Studica_WorldSkills` are documented in this file.
 
+## [1.6.0] - 2026-12-15
+
+### Added (v1.6 — VS Code Robotics Studio, Embedded Dashboard Extension & Python SDK)
+- **Full-Featured Python API (`rdms_api/`):** Added strongly typed, Copilot/Pylance-friendly SDK (`from rdms_api import StudicaRobot`) supporting full programmatic robot configuration (`robot.config`: 4 drive types, separated sensor extrinsics, schema validation, ROS 2 file generation, SSH push & clock sync), safe motion & motor testing (`robot.drive`, `robot.motors` with context-manager auto-stop, velocity clamping, non-holonomic `vy` guard, mandatory safety confirmations, and Ch 8 E-Stop interlock), sensors & VMX DIO (`robot.lidar`, `robot.imu`, `robot.camera`, `robot.battery`, `robot.io`), 2D SLAM & Nav2 (`robot.slam`, `robot.nav`), and offloaded 3D VSLAM (`robot.vslam` with strict mutual exclusion). Runs identically on both Student Laptop (`hybrid`/`http`/`ros2`) and directly on the Studica VMX Robot (`local_robot`, zero internet). Includes 4 ready-to-run examples under `rdms_api/examples/`.
+- **RDMS Dashboard VS Code Extension (`vscode-extension/` → `release/rdms-studica-amr-1.6.0.vsix`):** Built a zero-runtime-dependency TypeScript VS Code extension featuring an Activity Bar sidebar (Live Telemetry, Quick Actions, YAML Configs, Saved Maps & Examples), embedded full **9-Tab Robotics Dashboard** Webview panel (with deep-link support for **Robot Clean & Fresh Setup Wizard**), persistent Status Bar Robot/Battery indicator + clickable red **E-STOP**, Python `rdms_api` snippets, and one-click script runner.
+- **Automated VS Code & Core Extensions Setup (`installers/common/install_vscode_suite.sh`, `installers/offline/cache_vscode_offline.sh`):** Integrated official VS Code `.deb` installation, core extensions (`GitHub.copilot`, `GitHub.copilot-chat`, `ms-iot.vscode-ros`, `ms-vscode.cpptools`, `ms-python.python`), offline-bundled `rdms-studica-amr-1.6.0.vsix`, pre-configured `~/RDMS_Workspace/RDMS_Studica.code-workspace`, `/usr/bin/rdms-vscode-setup` inside `rdms-studica-dashboard_1.6.0_amd64.deb`, and the third desktop shortcut (`RDMS_VSCode_Studio.desktop`).
+- **Backend & Safety Improvements:** Added `POST /api/v1/drive/cmd_vel` with E-Stop interlock; fixed thread-safe `rclpy` node teardown in `ROS2Bridge.stop()` (eliminating C++ `std::terminate` on process exit); added 8 new unit tests in `tests/unit/test_rdms_api.py` (**22/22 pytest tests passing** on Ubuntu 22.04 + ROS 2 Humble); authored `docs/software/PYTHON_API_GUIDE.md` and `docs/dashboard/VSCODE_EXTENSION_GUIDE.md`.
+
 ## [0.1.0] - 2026-12-15
 
 ### Added (Phases 4–10 — Complete Platform, `.deb`, Desktop Shortcuts, Media & Docs)
