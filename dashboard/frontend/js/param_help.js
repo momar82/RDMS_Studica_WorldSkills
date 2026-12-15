@@ -3,8 +3,8 @@ window.RDMSParamHelp = (() => {
   // Verified official Studica Robotics standard wheel catalog
   const STUDICA_WHEELS = {
     studica_100mm_traction: {
-      name: "Studica 100mm Drive / Traction Wheel (WorldSkills Standard)",
-      sku: "Standard Kit",
+      name: "Studica 100mm Drive / Traction Wheel (SKU 76262 • WorldSkills Standard)",
+      sku: "76262",
       diameter_mm: 100.0,
       width_mm: 30.0,
       recommended_drives: "2WD Diff, 4WD Diff",
@@ -162,6 +162,11 @@ window.RDMSParamHelp = (() => {
   const HELP_DOCS = {
     drive_type: {
       title: "Robot Drive Configuration (Kinematics)",
+      photos: [
+        { src: "/static/assets/parts/drivebase_studica.jpg", caption: "Studica Drive Base Assembly" },
+        { src: "/static/assets/parts/wheel_100_mecanum.jpg", caption: "4WD Mecanum Set (#76246)" },
+        { src: "/static/assets/parts/wheel_100_omni.jpg", caption: "100mm Omni Wheel (#76272)" },
+      ],
       summary: "Selects the mathematical wheel-velocity kinematics used by rdms_drive_bridge, odometry (/odom), and Nav2.",
       measure: "Match the physical wheel layout mounted on your Studica chassis: 2WD Diff (2 drive wheels + caster), 4WD Diff (4 traction wheels), 4WD Mecanum (4 angled-roller wheels in X-pattern), or 3WD Omni (3 omni wheels spaced 120° apart).",
       impact: "Controls how /cmd_vel (vx, vy, wz) maps to Titan ports M0–M3 and whether sideways strafing (vy) is enabled.",
@@ -192,6 +197,11 @@ window.RDMSParamHelp = (() => {
     },
     wheel_preset: {
       title: "Studica Standard Wheel Selector",
+      photos: [
+        { src: "/static/assets/parts/wheel_100_drive.jpg", caption: "100mm Drive Wheel (#76262)" },
+        { src: "/static/assets/parts/wheel_100_omni.jpg", caption: "100mm Omni Wheel (#76272)" },
+        { src: "/static/assets/parts/wheel_100_mecanum.jpg", caption: "100mm Slim Mecanum (#76246)" },
+      ],
       summary: "Automatically fills verified Studica Robotics outer wheel diameter, tread width, and Maverick 60:1 encoder dist_per_tick.",
       measure: "Check the wheel installed on your robot (100mm Standard Drive, 100mm Omni SKU 76272, 100mm Mecanum SKU 76246, 75mm Drive SKU 76271, 125mm All-Terrain SKU 76249, or 38mm Omni SKU 76259).",
       impact: "Prevents manual measurement mistakes and automatically recalculates accurate encoder distance per tick.",
@@ -207,6 +217,10 @@ window.RDMSParamHelp = (() => {
     },
     wheel_diameter: {
       title: "Wheel Outer Diameter (D)",
+      photos: [
+        { src: "/static/assets/parts/wheel_100_drive.jpg", caption: "Studica 100mm Drive Wheel (#76262)" },
+        { src: "/static/assets/parts/wheel_100_omni.jpg", caption: "Studica 100mm Omni Wheel (#76272)" },
+      ],
       summary: "Total outside-to-outside diameter of the rubber tire/roller assembly.",
       measure: "Measure straight across the center axle from the outer rubber edge on one side to the outer rubber edge on the opposite side (standard Studica drive/omni/mecanum wheels = 100 mm).",
       impact: "Directly determines linear travel per rotation (Circumference = π × D) and base_footprint ground offset (-D/2).",
@@ -223,6 +237,10 @@ window.RDMSParamHelp = (() => {
     },
     wheel_width: {
       title: "Wheel Tread Width",
+      photos: [
+        { src: "/static/assets/parts/wheel_100_drive.jpg", caption: "100mm Drive (30mm Tread)" },
+        { src: "/static/assets/parts/wheel_100_mecanum.jpg", caption: "100mm Mecanum (38mm Tread)" },
+      ],
       summary: "Thickness of a single wheel tread from its inner face to its outer face.",
       measure: "Measure across the flat tread width of the wheel (100mm Studica drive = 30mm, Omni = 33mm, Mecanum = 38mm, 75mm = 12.5mm, 125mm = 48mm).",
       impact: "Used for accurate 2D/3D chassis footprint rendering and verifying clearance inside frame channels.",
@@ -239,6 +257,9 @@ window.RDMSParamHelp = (() => {
     },
     track_width: {
       title: "Track Width (Center-to-Center Left ↔ Right)",
+      photos: [
+        { src: "/static/assets/parts/drivebase_studica.jpg", caption: "Studica Drive Base — Measure Left ↔ Right Tire Center" },
+      ],
       summary: "Exact lateral distance between the CENTER of the left wheel tread and the CENTER of the right wheel tread.",
       measure: "Measure from the middle of the Left tire to the middle of the Right tire — NOT outer-edge to outer-edge! (Default Studica 2WD = 235 mm).",
       impact: "CRITICAL for rotation accuracy! If Track Width is wrong, 90° turns and SLAM map alignment will drift.",
@@ -255,6 +276,9 @@ window.RDMSParamHelp = (() => {
     },
     wheelbase: {
       title: "Wheelbase (Front Axle ↔ Rear Axle)",
+      photos: [
+        { src: "/static/assets/parts/drivebase_studica.jpg", caption: "Studica 4-Wheel Drive Base — Measure Front ↔ Rear Axle" },
+      ],
       summary: "Longitudinal distance between the center of the front wheel axle and the center of the rear wheel axle.",
       measure: "Used for 4WD Differential and 4WD Mecanum robots. Measure from the center shaft of the Front wheels to the center shaft of the Rear wheels.",
       impact: "Determines angular turning radius for 4WD Mecanum kinematics k = (Track + Wheelbase)/2.",
@@ -273,6 +297,10 @@ window.RDMSParamHelp = (() => {
     },
     omni_radius: {
       title: "3WD Omni Center-to-Wheel Radius (R)",
+      photos: [
+        { src: "/static/assets/parts/wheel_100_omni.jpg", caption: "Studica 100mm Omni Wheel (#76272)" },
+        { src: "/static/assets/parts/drivebase_studica.jpg", caption: "Studica U-Channel Chassis Frame" },
+      ],
       summary: "Radial distance from the geometric center of the 3-wheel triangular robot to the contact center of each omni wheel.",
       measure: "Measure straight from the exact center point of your triangular chassis to the middle of any of the 3 omni wheels (all 3 should be equidistant).",
       impact: "Controls rotation speed (wz) scaling in 3WD Kiwi kinematics.",
@@ -288,6 +316,9 @@ window.RDMSParamHelp = (() => {
     },
     chassis_length: {
       title: "Chassis Overall Length (X — Front to Back)",
+      photos: [
+        { src: "/static/assets/parts/drivebase_studica.jpg", caption: "Studica Drive Base (Front ↔ Rear)" },
+      ],
       summary: "Total physical length of the robot from the frontmost bumper/camera edge to the rearmost frame edge.",
       measure: "Measure along the robot's forward (+X) axis including any bumpers or overhanging brackets.",
       impact: "Used by Nav2 costmaps (footprint polygon) so autonomous path planning keeps a safe margin around the robot.",
@@ -302,6 +333,9 @@ window.RDMSParamHelp = (() => {
     },
     chassis_width: {
       title: "Chassis Overall Width (Y — Left to Right)",
+      photos: [
+        { src: "/static/assets/parts/drivebase_studica.jpg", caption: "Studica Drive Base (Outer Left ↔ Outer Right)" },
+      ],
       summary: "Total physical width of the robot including wheels and side brackets.",
       measure: "Measure across the widest part of the robot from left outer edge to right outer edge (+Y to -Y).",
       impact: "Used by Nav2 obstacle inflation and robot.urdf so the robot never clips walls or doorways.",
@@ -317,6 +351,10 @@ window.RDMSParamHelp = (() => {
     },
     chassis_height: {
       title: "Chassis Overall Height (Z — Floor to Top)",
+      photos: [
+        { src: "/static/assets/parts/chassis_studica_bot.jpg", caption: "Studica Robot Full Height (Floor to Top)" },
+        { src: "/static/assets/parts/ydlidar_x2.png", caption: "Top-Mounted YDLidar X2 Dome" },
+      ],
       summary: "Total vertical height from the floor up to the top of the tallest component (e.g. LiDAR dome or tower).",
       measure: "Place the robot on a flat floor and measure straight up vertically to the highest point.",
       impact: "Sets the robot bounding box in robot.urdf and 3D visualization.",
@@ -333,6 +371,12 @@ window.RDMSParamHelp = (() => {
     },
     gear_ratio: {
       title: "Studica Motor Gearbox & External Gear / Pulley / Sprocket Ratio",
+      photos: [
+        { src: "/static/assets/parts/motor_maverick.png", caption: "Studica Maverick 12V Motor (#75001)" },
+        { src: "/static/assets/parts/gear_bevel_30t.jpg", caption: "30T Bevel Gear Set (#76219-2)" },
+        { src: "/static/assets/parts/gear_spur_32t.jpg", caption: "32T Spur Gear (#76220-2)" },
+        { src: "/static/assets/parts/gear_spur_64t.jpg", caption: "64T Spur Gear (#76221-2)" },
+      ],
       summary: "Combines the motor's internal planetary gearbox (e.g. Maverick 60:1) with any external Studica spur gear, GT2 belt pulley, or #25 chain sprocket stage.",
       measure: "Pick your motor gearbox (Maverick 60:1 / 50.9:1 / 19.2:1 / 13.7:1 / NeveRest 20:1–60:1) and external Studica gear pair (1:1 Direct, 30T→60T GT2, 30T→90T Spur, 24T→48T #25 Chain). External Ratio = Wheel Teeth ÷ Motor Teeth.",
       impact: "Automatically computes Total Ratio and Encoder Dist/Tick = (π × D) ÷ (Motor_Ticks × External_Ratio) so odometry & SLAM stay exact!",
@@ -349,6 +393,11 @@ window.RDMSParamHelp = (() => {
     },
     dist_per_tick: {
       title: "Encoder Distance Per Tick (m/tick)",
+      photos: [
+        { src: "/static/assets/parts/motor_maverick.png", caption: "Studica Maverick 12V + Hall Encoder" },
+        { src: "/static/assets/parts/wheel_100_drive.jpg", caption: "100mm Drive Wheel (#76262)" },
+        { src: "/static/assets/parts/titan_pinout.png", caption: "Titan Encoder Port (A/B)" },
+      ],
       summary: "Linear meters traveled by the wheel for every single quadrature encoder pulse sent to Titan.",
       measure: "Formula: dist_per_tick = (π × Wheel_Diameter_m) / Ticks_Per_Wheel_Rev. Automatically recalculated when you pick a Studica Standard Wheel! (100mm wheel on Maverick 60:1 = 0.0006830601 m).",
       impact: "Directly scales /titan0/m_*/encoder and /odom distance. Verify by driving 1.00 m and checking encoder readout.",
@@ -361,6 +410,10 @@ window.RDMSParamHelp = (() => {
     },
     chain_length: {
       title: "Chain / Belt / Rack Length",
+      photos: [
+        { src: "/static/assets/parts/gear_mesh_assembly.jpg", caption: "Studica Drivetrain & Shaft Assembly" },
+        { src: "/static/assets/parts/motor_gear_exploded.jpg", caption: "Motor Shaft & Bevel Gear Mount" },
+      ],
       summary: "Optional mechanical documentation for robots using chain, timing belt, or rack-and-pinion transmissions.",
       measure: "Enter 0 for direct-drive wheels mounted straight onto Maverick shafts; otherwise measure total loop/rack length.",
       impact: "Stored in mechanical.yaml for build documentation and spare-parts tracking.",
@@ -373,6 +426,10 @@ window.RDMSParamHelp = (() => {
     },
     motor_port_dir: {
       title: "Titan Port Assignment (M0–M3) & Rotation Direction (CW / CCW)",
+      photos: [
+        { src: "/static/assets/parts/titan_quad.png", caption: "Studica Titan Quad Motor Controller (M0–M3)" },
+        { src: "/static/assets/parts/motor_maverick.png", caption: "Studica Maverick 12V Drive Motor" },
+      ],
       summary: "Maps each physical wheel side to its Titan Quad motor port and sets whether forward motion rotates Clockwise (CW) or Counter-Clockwise (CCW).",
       measure: "Run a quick bench test (wheels off ground!) with 'Test Forward (+)'. If a wheel spins backward, switch its Direction to 'CCW Forward (Inverted)' and click 'Save, Apply to Robot & Restart Core'.",
       impact: "Ensures left & right wheels both push forward on positive +vx commands (opposite-mounted motors naturally need one side inverted!).",
@@ -392,6 +449,11 @@ window.RDMSParamHelp = (() => {
     },
     sensor_xyz: {
       title: "Sensor Position X, Y, Z Relative to base_link (REP-103)",
+      photos: [
+        { src: "/static/assets/parts/ydlidar_x2.png", caption: "YDLidar X2 360° LiDAR" },
+        { src: "/static/assets/parts/orbbec_gemini.png", caption: "Orbbec Gemini 3D Depth Camera" },
+        { src: "/static/assets/parts/vmx_pi.jpg", caption: "Studica VMX-pi (Built-in NavX IMU)" },
+      ],
       summary: "3D offset (in meters) from the robot's kinematic center (base_link) to the physical center of the LiDAR, Camera, or IMU.",
       measure: "+X = Forward toward front bumper, +Y = Left side of robot, +Z = Vertically Up from axle height.",
       impact: "Published as /tf_static by rdms_tf_publisher so SLAM maps, Nav2 obstacles, and RViz2 align accurately.",
@@ -410,6 +472,11 @@ window.RDMSParamHelp = (() => {
     },
     sensor_rpy: {
       title: "Sensor Orientation Roll, Pitch, Yaw (Degrees)",
+      photos: [
+        { src: "/static/assets/parts/vmx_triaxis.png", caption: "Official VMX-pi NavX Roll / Pitch / Yaw Axes" },
+        { src: "/static/assets/parts/ydlidar_x2.png", caption: "YDLidar X2 (Yaw 0° / 180°)" },
+        { src: "/static/assets/parts/orbbec_gemini.png", caption: "Orbbec Gemini Camera (Pitch Tilt)" },
+      ],
       summary: "Mounting rotation angles around the X (Roll), Y (Pitch), and Z (Yaw) axes using the right-hand rule.",
       measure: "Roll = tilt sideways, Pitch = tilt up/down (e.g. camera angled down = positive pitch), Yaw = rotation left/right (e.g. LiDAR mounted backwards = 180°).",
       impact: "Ensures LiDAR scans and 3D depth points project in the exact direction the sensor is physically facing.",
@@ -425,11 +492,33 @@ window.RDMSParamHelp = (() => {
     },
   };
 
+  function renderPhotoStrip(photos) {
+    if (!Array.isArray(photos) || photos.length === 0) return "";
+    const cols = Math.min(photos.length, 4);
+    const cards = photos
+      .map(
+        (p) => `
+        <figure style="margin:0; background:#ffffff; border:1px solid #334155; border-radius:10px; overflow:hidden; display:flex; flex-direction:column; align-items:center; justify-content:space-between;">
+          <div style="width:100%; height:132px; display:flex; align-items:center; justify-content:center; padding:8px; background:#ffffff;">
+            <img src="${p.src}" alt="${p.caption}" style="max-width:100%; max-height:118px; object-fit:contain; display:block;" />
+          </div>
+          <figcaption style="width:100%; padding:5px 8px; background:#0f172a; color:#e2e8f0; font-size:11px; font-weight:600; text-align:center; border-top:1px solid #1e293b;">${p.caption}</figcaption>
+        </figure>`
+      )
+      .join("");
+    return `<div style="display:grid; grid-template-columns:repeat(${cols}, minmax(0, 1fr)); gap:10px;">${cards}</div>`;
+  }
+
   function openHelpModal(key) {
     const doc = HELP_DOCS[key];
     const dlg = document.getElementById("param-help-dialog");
     if (!doc || !dlg) return;
     document.getElementById("param-help-title").textContent = doc.title;
+    const photoBox = document.getElementById("param-help-photos");
+    if (photoBox) {
+      photoBox.innerHTML = renderPhotoStrip(doc.photos);
+      photoBox.hidden = !(doc.photos && doc.photos.length);
+    }
     document.getElementById("param-help-svg").innerHTML = doc.svg;
     document.getElementById("param-help-body").innerHTML = `
       <p style="margin:0 0 8px 0;"><strong>What it is:</strong> ${doc.summary}</p>
