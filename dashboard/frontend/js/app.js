@@ -511,11 +511,24 @@
     $("sel-drive-type").value = dt;
     const g = (m.drive_geometry || {})[dt] || {};
 
+    const wt = m.drivetrain?.wheel_type || "studica_100mm_traction";
+    const wheelPresets = window.RDMSParamHelp?.STUDICA_WHEELS || {};
+    if ($("sel-wheel-preset")) {
+      $("sel-wheel-preset").value = wheelPresets[wt] ? wt : "custom";
+      const presetInfo = wheelPresets[$("sel-wheel-preset").value];
+      if ($("wheel-preset-note") && presetInfo) {
+        $("wheel-preset-note").textContent = `${presetInfo.name} — ${presetInfo.notes}`;
+      }
+    }
+
     $("fld-track").hidden = dt === "3wd_omni";
     $("fld-wheelbase").hidden = dt === "2wd_diff" || dt === "3wd_omni";
     $("fld-omni-r").hidden = dt !== "3wd_omni";
 
     $("inp-wheel-dia").value = ((m.drivetrain?.wheel_diameter_m || 0.1) * f).toFixed(3).replace(/\.?0+$/, "");
+    if ($("inp-wheel-width")) {
+      $("inp-wheel-width").value = ((m.drivetrain?.wheel_width_m || 0.03) * f).toFixed(3).replace(/\.?0+$/, "");
+    }
     $("inp-track-w").value = ((g.track_width_m || 0.235) * f).toFixed(3).replace(/\.?0+$/, "");
     $("inp-wheelbase").value = ((g.wheelbase_m || 0.24) * f).toFixed(3).replace(/\.?0+$/, "");
     $("inp-omni-r").value = ((g.wheel_radius_from_center_m || 0.16) * f).toFixed(3).replace(/\.?0+$/, "");
@@ -634,6 +647,13 @@
       m.drivetrain.wheel_radius_m = wd / 2;
       m.chassis.base_footprint_z_offset_m = -(wd / 2);
     }
+    if ($("inp-wheel-width")) {
+      const ww = Number($("inp-wheel-width").value) / f;
+      if (ww > 0) m.drivetrain.wheel_width_m = ww;
+    }
+    if ($("sel-wheel-preset")) {
+      m.drivetrain.wheel_type = $("sel-wheel-preset").value;
+    }
     m.chassis.length_m = Number($("inp-chassis-l").value) / f;
     m.chassis.width_m = Number($("inp-chassis-w").value) / f;
     m.chassis.height_m = Number($("inp-chassis-h").value) / f;
@@ -676,8 +696,48 @@
     if (state.mechanical) state.mechanical.drive_type = $("sel-drive-type").value;
     populateMechanicalForm();
   });
-  ["inp-wheel-dia","inp-track-w","inp-wheelbase","inp-omni-r","inp-chassis-l","inp-chassis-w","inp-chassis-h","inp-gear-ratio","inp-dist-tick","inp-chain-l"].forEach((id) => {
-    $(id).addEventListener("input", syncFormToMechanical);
+
+  if ($("sel-wheel-preset")) {
+    $("sel-wheel-preset").addEventListener("change", () => {
+      if (!state.mechanical) return;
+      const key = $("sel-wheel-preset").value;
+      const preset = window.RDMSParamHelp?.STUDICA_WHEELS?.[key];
+      state.mechanical.drivetrain.wheel_type = key;
+      if (preset && preset.diameter_mm != null) {
+        const d_m = preset.diameter_mm / 1000.0;
+        const w_m = preset.width_mm / 1000.0;
+        state.mechanical.drivetrain.wheel_diameter_m = d_m;
+        state.mechanical.drivetrain.wheel_radius_m = d_m / 2.0;
+        state.mechanical.drivetrain.wheel_width_m = w_m;
+        state.mechanical.chassis.base_footprint_z_offset_m = -(d_m / 2.0);
+        const baseTicks = Number(state.mechanical.drivetrain?.encoder?.ticks_per_wheel_rev || 459.93);
+        const ticksEff = Math.abs(baseTicks - 460) < 2 ? 459.9292 : baseTicks;
+        state.mechanical.drivetrain.encoder.dist_per_tick_m = Number(((Math.PI * d_m) / ticksEff).toFixed(10));
+        populateMechanicalForm();
+        showToast(`Applied ${preset.name}: D=${preset.diameter_mm}mm, W=${preset.width_mm}mm, dist/tick=${state.mechanical.drivetrain.encoder.dist_per_tick_m} m`);
+      } else {
+        populateMechanicalForm();
+      }
+    });
+  }
+
+  ["inp-wheel-dia","inp-wheel-width","inp-track-w","inp-wheelbase","inp-omni-r","inp-chassis-l","inp-chassis-w","inp-chassis-h","inp-gear-ratio","inp-dist-tick","inp-chain-l"].forEach((id) => {
+    if ($(id)) {
+      $(id).addEventListener("input", () => {
+        if ((id === "inp-wheel-dia" || id === "inp-wheel-width") && $("sel-wheel-preset")) {
+          $("sel-wheel-preset").value = "custom";
+        }
+        syncFormToMechanical();
+      });
+    }
+  });
+
+  document.querySelectorAll("[data-help]").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      window.RDMSParamHelp?.openHelpModal(btn.dataset.help);
+    });
   });
 
   $("btn-save-mech").addEventListener("click", async () => {

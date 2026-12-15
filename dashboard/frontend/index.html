@@ -304,7 +304,7 @@
             </div>
             <div class="form-grid">
               <div class="field">
-                <label for="sel-drive-type">Robot Drive Configuration</label>
+                <label for="sel-drive-type">Robot Drive Configuration <button type="button" class="help-icon-btn" data-help="drive_type" title="Show diagram">?</button></label>
                 <select id="sel-drive-type">
                   <option value="2wd_diff">Two-Wheel Differential Drive (2WD)</option>
                   <option value="4wd_diff">Four-Wheel Differential Drive (4WD)</option>
@@ -312,20 +312,34 @@
                   <option value="3wd_omni">Three-Wheel Omnidirectional (Kiwi)</option>
                 </select>
               </div>
-              <div class="field"><label for="inp-wheel-dia">Wheel Diameter (<span class="u-lbl">mm</span>)</label><input type="number" step="any" id="inp-wheel-dia"></div>
-              <div class="field" id="fld-track"><label for="inp-track-w">Track Width (<span class="u-lbl">mm</span>)</label><input type="number" step="any" id="inp-track-w"></div>
-              <div class="field" id="fld-wheelbase"><label for="inp-wheelbase">Wheelbase (<span class="u-lbl">mm</span>)</label><input type="number" step="any" id="inp-wheelbase"></div>
-              <div class="field" id="fld-omni-r" hidden><label for="inp-omni-r">Center-to-Wheel Radius (<span class="u-lbl">mm</span>)</label><input type="number" step="any" id="inp-omni-r"></div>
-              <div class="field"><label for="inp-chassis-l">Chassis Length (<span class="u-lbl">mm</span>)</label><input type="number" step="any" id="inp-chassis-l"></div>
-              <div class="field"><label for="inp-chassis-w">Chassis Width (<span class="u-lbl">mm</span>)</label><input type="number" step="any" id="inp-chassis-w"></div>
-              <div class="field"><label for="inp-chassis-h">Chassis Height (<span class="u-lbl">mm</span>)</label><input type="number" step="any" id="inp-chassis-h"></div>
-              <div class="field"><label for="inp-gear-ratio">Gearbox Ratio (:1)</label><input type="number" step="any" id="inp-gear-ratio"></div>
-              <div class="field"><label for="inp-dist-tick">Encoder Dist/Tick (m)</label><input type="number" step="any" id="inp-dist-tick"></div>
-              <div class="field"><label for="inp-chain-l">Chain/Belt/Rack Length (<span class="u-lbl">mm</span>)</label><input type="number" step="any" id="inp-chain-l"></div>
+              <div class="field">
+                <label for="sel-wheel-preset">Studica Standard Wheel <button type="button" class="help-icon-btn" data-help="wheel_preset" title="Show Studica wheel catalog diagram">?</button></label>
+                <select id="sel-wheel-preset">
+                  <option value="studica_100mm_traction">Studica 100mm Drive Wheel (Standard • 100×30mm)</option>
+                  <option value="studica_100mm_omni">Studica 100mm Omni Wheel (SKU 76272 • 100×33mm)</option>
+                  <option value="studica_100mm_mecanum">Studica 100mm Slim Mecanum (SKU 76246 • 100×38mm)</option>
+                  <option value="studica_75mm_drive">Studica 75mm Drive Wheel (SKU 76271 • 75×12.5mm)</option>
+                  <option value="studica_125mm_allterrain">Studica 125mm All-Terrain (SKU 76249 • 125×48mm)</option>
+                  <option value="studica_38mm_omni">Studica 38mm Omni Wheel (SKU 76259 • 38×16mm)</option>
+                  <option value="custom">Custom Wheel (Manual Entry)</option>
+                </select>
+              </div>
+              <div class="field"><label for="inp-wheel-dia">Wheel Diameter (<span class="u-lbl">mm</span>) <button type="button" class="help-icon-btn" data-help="wheel_diameter" title="Show diagram">?</button></label><input type="number" step="any" id="inp-wheel-dia"></div>
+              <div class="field"><label for="inp-wheel-width">Wheel Width (<span class="u-lbl">mm</span>) <button type="button" class="help-icon-btn" data-help="wheel_width" title="Show diagram">?</button></label><input type="number" step="any" id="inp-wheel-width"></div>
+              <div class="field" id="fld-track"><label for="inp-track-w">Track Width (<span class="u-lbl">mm</span>) <button type="button" class="help-icon-btn" data-help="track_width" title="Show diagram">?</button></label><input type="number" step="any" id="inp-track-w"></div>
+              <div class="field" id="fld-wheelbase"><label for="inp-wheelbase">Wheelbase (<span class="u-lbl">mm</span>) <button type="button" class="help-icon-btn" data-help="wheelbase" title="Show diagram">?</button></label><input type="number" step="any" id="inp-wheelbase"></div>
+              <div class="field" id="fld-omni-r" hidden><label for="inp-omni-r">Center-to-Wheel Radius (<span class="u-lbl">mm</span>) <button type="button" class="help-icon-btn" data-help="omni_radius" title="Show diagram">?</button></label><input type="number" step="any" id="inp-omni-r"></div>
+              <div class="field"><label for="inp-chassis-l">Chassis Length (<span class="u-lbl">mm</span>) <button type="button" class="help-icon-btn" data-help="chassis_length" title="Show diagram">?</button></label><input type="number" step="any" id="inp-chassis-l"></div>
+              <div class="field"><label for="inp-chassis-w">Chassis Width (<span class="u-lbl">mm</span>) <button type="button" class="help-icon-btn" data-help="chassis_width" title="Show diagram">?</button></label><input type="number" step="any" id="inp-chassis-w"></div>
+              <div class="field"><label for="inp-chassis-h">Chassis Height (<span class="u-lbl">mm</span>) <button type="button" class="help-icon-btn" data-help="chassis_height" title="Show diagram">?</button></label><input type="number" step="any" id="inp-chassis-h"></div>
+              <div class="field"><label for="inp-gear-ratio">Gearbox Ratio (:1) <button type="button" class="help-icon-btn" data-help="gear_ratio" title="Show diagram">?</button></label><input type="number" step="any" id="inp-gear-ratio"></div>
+              <div class="field"><label for="inp-dist-tick">Encoder Dist/Tick (m) <button type="button" class="help-icon-btn" data-help="dist_per_tick" title="Show diagram">?</button></label><input type="number" step="any" id="inp-dist-tick"></div>
+              <div class="field"><label for="inp-chain-l">Chain/Belt/Rack Length (<span class="u-lbl">mm</span>) <button type="button" class="help-icon-btn" data-help="chain_length" title="Show diagram">?</button></label><input type="number" step="any" id="inp-chain-l"></div>
             </div>
+            <div id="wheel-preset-note" class="muted" style="margin-top:6px;"></div>
 
             <div style="margin-top:12px;">
-              <h3 style="margin-bottom:6px; font-size:13px;">Motor Port Assignment (M0–M3) &amp; Rotation Direction (CW / CCW)</h3>
+              <h3 style="margin-bottom:6px; font-size:13px;">Motor Port Assignment (M0–M3) &amp; Rotation Direction (CW / CCW) <button type="button" class="help-icon-btn" data-help="motor_port_dir" title="Show diagram">?</button></h3>
               <div class="table-wrapper">
                 <table>
                   <thead>
@@ -574,12 +588,12 @@
               </select>
             </div>
             <div class="form-grid">
-              <div class="field"><label for="inp-s-x">X (m)</label><input type="number" step="0.005" id="inp-s-x"></div>
-              <div class="field"><label for="inp-s-y">Y (m)</label><input type="number" step="0.005" id="inp-s-y"></div>
-              <div class="field"><label for="inp-s-z">Z (m)</label><input type="number" step="0.005" id="inp-s-z"></div>
-              <div class="field"><label for="inp-s-r">Roll (deg)</label><input type="number" step="1" id="inp-s-r"></div>
-              <div class="field"><label for="inp-s-p">Pitch (deg)</label><input type="number" step="1" id="inp-s-p"></div>
-              <div class="field"><label for="inp-s-yaw">Yaw (deg)</label><input type="number" step="1" id="inp-s-yaw"></div>
+              <div class="field"><label for="inp-s-x">X (m) <button type="button" class="help-icon-btn" data-help="sensor_xyz" title="Show REP-103 X/Y/Z diagram">?</button></label><input type="number" step="0.005" id="inp-s-x"></div>
+              <div class="field"><label for="inp-s-y">Y (m) <button type="button" class="help-icon-btn" data-help="sensor_xyz" title="Show REP-103 X/Y/Z diagram">?</button></label><input type="number" step="0.005" id="inp-s-y"></div>
+              <div class="field"><label for="inp-s-z">Z (m) <button type="button" class="help-icon-btn" data-help="sensor_xyz" title="Show REP-103 X/Y/Z diagram">?</button></label><input type="number" step="0.005" id="inp-s-z"></div>
+              <div class="field"><label for="inp-s-r">Roll (deg) <button type="button" class="help-icon-btn" data-help="sensor_rpy" title="Show Roll/Pitch/Yaw diagram">?</button></label><input type="number" step="1" id="inp-s-r"></div>
+              <div class="field"><label for="inp-s-p">Pitch (deg) <button type="button" class="help-icon-btn" data-help="sensor_rpy" title="Show Roll/Pitch/Yaw diagram">?</button></label><input type="number" step="1" id="inp-s-p"></div>
+              <div class="field"><label for="inp-s-yaw">Yaw (deg) <button type="button" class="help-icon-btn" data-help="sensor_rpy" title="Show Roll/Pitch/Yaw diagram">?</button></label><input type="number" step="1" id="inp-s-yaw"></div>
             </div>
           </div>
 
@@ -826,9 +840,20 @@
     </form>
   </dialog>
 
+  <!-- PARAMETER VISUAL HELP DIAGRAM MODAL -->
+  <dialog id="param-help-dialog" aria-labelledby="param-help-title" style="max-width:580px;">
+    <h1 id="param-help-title" style="margin-bottom:10px;">Parameter Guide</h1>
+    <div id="param-help-svg" style="margin-bottom:12px;"></div>
+    <div id="param-help-body" style="font-size:13px; line-height:1.55;"></div>
+    <form method="dialog" class="dialog-actions">
+      <button type="submit" class="btn btn-primary" autofocus>Got It</button>
+    </form>
+  </dialog>
+
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
   <script src="/static/js/visualizers.js"></script>
+  <script src="/static/js/param_help.js"></script>
   <script src="/static/js/app.js"></script>
 </body>
 </html>
