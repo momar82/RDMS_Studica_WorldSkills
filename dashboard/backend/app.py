@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -32,6 +32,11 @@ from application.networking.network_manager import (
     ping_host,
     preview_network_profile,
     sync_robot_clock,
+)
+from application.security.admin_guard import (
+    ADMIN_PASSWORD_HEADER,
+    require_admin_password,
+    verify_admin_password,
 )
 from application.security.credentials import CredentialManager
 from deployment.discovery.robot_discovery import discover_robots
@@ -240,6 +245,15 @@ def api_health() -> dict[str, Any]:
     }
 
 
+@app.post("/api/v1/security/verify-admin")
+def api_verify_admin_password(request: Request) -> dict[str, Any]:
+    candidate = request.headers.get(ADMIN_PASSWORD_HEADER)
+    valid = verify_admin_password(candidate, workspace_dir=WORKSPACE_DIR)
+    if not valid:
+        runtime.logger.warning("LAPTOP", "Supervisor password verification failed.", component="security")
+    return {"ok": True, "valid": valid}
+
+
 @app.post("/api/v1/preferences/theme")
 def api_set_theme(req: ThemeReq) -> dict[str, Any]:
     runtime.ui_theme = req.theme
@@ -334,7 +348,7 @@ def api_setup_inspect_robot() -> dict[str, Any]:
     return insp
 
 
-@app.post("/api/v1/setup/sync-clock")
+@app.post("/api/v1/setup/sync-clock", dependencies=[Depends(require_admin_password)])
 def api_setup_sync_clock(req: ClockSyncReq) -> dict[str, Any]:
     return sync_robot_clock(runtime.get_ssh_client(), confirm=req.confirm)
 
@@ -352,7 +366,7 @@ def api_preview_network_profile(req: NetworkProfileReq) -> dict[str, Any]:
     )
 
 
-@app.post("/api/v1/setup/network-profiles/apply")
+@app.post("/api/v1/setup/network-profiles/apply", dependencies=[Depends(require_admin_password)])
 def api_apply_network_profile(req: NetworkProfileReq) -> dict[str, Any]:
     cfg_path = WORKSPACE_DIR / "config/user/network_profiles.yaml"
     if not cfg_path.is_file():
@@ -366,7 +380,7 @@ def api_ping(ip: str) -> dict[str, Any]:
     return ping_host(ip)
 
 
-@app.post("/api/v1/setup/install")
+@app.post("/api/v1/setup/install", dependencies=[Depends(require_admin_password)])
 def api_setup_install(req: InstallReq) -> dict[str, Any]:
     return runtime.installer.start_install(
         mode=req.mode,
@@ -390,7 +404,7 @@ def api_git_sync_status() -> dict[str, Any]:
     return get_sync_status(repo_dir)
 
 
-@app.post("/api/v1/setup/git-sync/pull")
+@app.post("/api/v1/setup/git-sync/pull", dependencies=[Depends(require_admin_password)])
 def api_git_sync_pull() -> dict[str, Any]:
     repo_dir = WORKSPACE_DIR / "repo" if (WORKSPACE_DIR / "repo/.git").exists() else APP_ROOT
     return safe_sync_pull(repo_dir, backup_root=WORKSPACE_DIR / "backups")
@@ -515,7 +529,7 @@ def api_get_mechanical() -> dict[str, Any]:
     return load_yaml(_resolve_user_config("mechanical.yaml", "robot/configuration/mechanical.yaml"))
 
 
-@app.put("/api/v1/mechanical")
+@app.put("/api/v1/mechanical", dependencies=[Depends(require_admin_password)])
 def api_put_mechanical(cfg: dict[str, Any]) -> dict[str, Any]:
     errors = validate_mechanical_config(cfg)
     if errors:
@@ -525,7 +539,7 @@ def api_put_mechanical(cfg: dict[str, Any]) -> dict[str, Any]:
     return {"ok": True, "saved_to": str(dst)}
 
 
-@app.post("/api/v1/config/generate-ros")
+@app.post("/api/v1/config/generate-ros", dependencies=[Depends(require_admin_password)])
 def api_generate_ros_configs(push_to_robot: bool = False) -> dict[str, Any]:
     mech = load_yaml(_resolve_user_config("mechanical.yaml", "robot/configuration/mechanical.yaml"))
     sens = load_yaml(_resolve_user_config("sensors.yaml", "robot/configuration/sensors.yaml"))
@@ -567,7 +581,7 @@ def api_motor_reset_encoders() -> dict[str, Any]:
     return runtime.ros2.reset_encoders()
 
 
-@app.post("/api/v1/mechanical/apply")
+@app.post("/api/v1/mechanical/apply", dependencies=[Depends(require_admin_password)])
 def api_mechanical_apply(cfg: dict[str, Any]) -> dict[str, Any]:
     errors = validate_mechanical_config(cfg)
     if errors:
@@ -620,7 +634,7 @@ def api_controller_teleop(req: TeleopEnableReq) -> dict[str, Any]:
     return runtime.gamepad.set_teleop_enabled(req.enabled)
 
 
-@app.put("/api/v1/controller/profile")
+@app.put("/api/v1/controller/profile", dependencies=[Depends(require_admin_password)])
 def api_controller_save_profile(cfg: dict[str, Any]) -> dict[str, Any]:
     runtime.gamepad.profile_path = WORKSPACE_DIR / "config/user/controller_profiles.yaml"
     return runtime.gamepad.save_config(cfg)
@@ -659,7 +673,7 @@ def api_gpio_config() -> dict[str, Any]:
     }
 
 
-@app.put("/api/v1/gpio/config")
+@app.put("/api/v1/gpio/config", dependencies=[Depends(require_admin_password)])
 def api_put_gpio_config(cfg: dict[str, Any]) -> dict[str, Any]:
     errors = _validate_hardware_io_pins(cfg)
     if errors:
@@ -670,7 +684,7 @@ def api_put_gpio_config(cfg: dict[str, Any]) -> dict[str, Any]:
     return {"ok": True, "saved_to": str(dst)}
 
 
-@app.post("/api/v1/gpio/apply")
+@app.post("/api/v1/gpio/apply", dependencies=[Depends(require_admin_password)])
 def api_apply_gpio_config(cfg: dict[str, Any]) -> dict[str, Any]:
     errors = _validate_hardware_io_pins(cfg)
     if errors:
@@ -882,7 +896,7 @@ async def api_sensor_mjpeg(stream: str) -> StreamingResponse:
     )
 
 
-@app.put("/api/v1/sensors")
+@app.put("/api/v1/sensors", dependencies=[Depends(require_admin_password)])
 def api_put_sensors(cfg: dict[str, Any]) -> dict[str, Any]:
     errors = validate_sensor_config(cfg)
     if errors:
@@ -910,7 +924,11 @@ def api_slam_overview() -> dict[str, Any]:
 
 
 @app.post("/api/v1/slam/maps/save")
-def api_slam_save_map(req: MapSaveReq) -> dict[str, Any]:
+def api_slam_save_map(req: MapSaveReq, request: Request) -> dict[str, Any]:
+    safe_name = "".join(c for c in req.name if c.isalnum() or c in ("-", "_")) or "map"
+    existing_names = {str(m.get("name", "")) for m in runtime.ros2.list_saved_maps()}
+    if safe_name in existing_names:
+        require_admin_password(request)
     return runtime.ros2.save_map(req.name)
 
 

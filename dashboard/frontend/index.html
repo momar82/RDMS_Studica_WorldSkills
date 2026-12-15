@@ -915,6 +915,23 @@
     </div>
   </dialog>
 
+  <!-- SUPERVISOR PASSWORD MODAL (Robot Setup & Configuration Overwrites) -->
+  <dialog id="admin-password-dialog" aria-labelledby="admin-pw-title" style="max-width:440px; width:92vw;">
+    <h1 id="admin-pw-title" style="margin-bottom:8px;">&#x1F512; Supervisor Password Required</h1>
+    <div id="admin-pw-action" class="alert warn" style="margin-bottom:10px; font-size:12.5px;"></div>
+    <form id="admin-pw-form" autocomplete="off">
+      <div class="field" style="margin-bottom:8px;">
+        <label for="inp-admin-password">Enter Supervisor Password to authorize this change</label>
+        <input type="password" id="inp-admin-password" autocomplete="new-password" placeholder="Enter password..." required />
+      </div>
+      <div id="admin-pw-error" class="alert danger" hidden style="margin-bottom:10px; font-size:12.5px;"></div>
+      <div class="dialog-actions">
+        <button type="button" class="btn" id="btn-admin-pw-cancel">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="btn-admin-pw-submit">Authorize &amp; Proceed</button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- NATIVE MODAL CONFIRMATION DIALOG (Modern Web Guidance) -->
   <dialog id="confirm-dialog" aria-labelledby="confirm-dialog-title">
     <h1 id="confirm-dialog-title">Confirm Action</h1>

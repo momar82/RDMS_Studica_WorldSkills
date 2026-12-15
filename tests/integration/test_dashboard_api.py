@@ -1,6 +1,7 @@
 """Integration tests for all 9 RDMS Dashboard API tabs, safety interlocks, and config generation."""
 from __future__ import annotations
 
+import hashlib
 import os
 import tempfile
 import unittest
@@ -20,6 +21,12 @@ class TestDashboardAPIIntegration(unittest.TestCase):
         cls._tmp = tempfile.TemporaryDirectory()
         os.environ["RDMS_WORKSPACE_DIR"] = str(Path(cls._tmp.name) / "RDMS_Workspace")
         os.environ["RDMS_APP_ROOT"] = str(PROJECT_ROOT)
+        cls._test_admin_pw = "unit-test-supervisor-pw"
+        salt = b"\x01\x02\x03\x04\x05\x06\x07\x08"
+        dk = hashlib.pbkdf2_hmac("sha256", cls._test_admin_pw.encode("utf-8"), salt, 10000)
+        cls._prev_admin_hash = os.environ.get("RDMS_ADMIN_PASSWORD_HASH")
+        os.environ["RDMS_ADMIN_PASSWORD_HASH"] = f"pbkdf2_sha256$10000${salt.hex()}${dk.hex()}"
+        cls.admin_headers = {"X-RDMS-Admin-Password": cls._test_admin_pw}
 
         from fastapi.testclient import TestClient
         from dashboard.backend.app import app
@@ -28,6 +35,10 @@ class TestDashboardAPIIntegration(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls) -> None:
+        if getattr(cls, "_prev_admin_hash", None) is None:
+            os.environ.pop("RDMS_ADMIN_PASSWORD_HASH", None)
+        else:
+            os.environ["RDMS_ADMIN_PASSWORD_HASH"] = cls._prev_admin_hash
         if hasattr(cls, "_tmp"):
             cls._tmp.cleanup()
 
@@ -87,20 +98,29 @@ class TestDashboardAPIIntegration(unittest.TestCase):
         self.assertEqual(mech["config_type"], "mechanical_geometry")
         self.assertEqual(mech["drive_type"], "2wd_diff")
 
-        # Save valid update
+        # Overwrite without supervisor password must be blocked (403)
         mech["chassis"]["length_m"] = 0.38
-        put_m = self.client.put("/api/v1/mechanical", json=mech)
+        self.assertEqual(self.client.put("/api/v1/mechanical", json=mech).status_code, 403)
+        self.assertEqual(
+            self.client.put("/api/v1/mechanical", json=mech, headers={"X-RDMS-Admin-Password": "wrong"}).status_code,
+            403,
+        )
+
+        # Save valid update with supervisor password
+        put_m = self.client.put("/api/v1/mechanical", json=mech, headers=self.admin_headers)
         self.assertEqual(put_m.status_code, 200)
 
         # Invalid drive_type rejected with 422
         bad = dict(mech, drive_type="hovercraft")
-        self.assertEqual(self.client.put("/api/v1/mechanical", json=bad).status_code, 422)
+        self.assertEqual(self.client.put("/api/v1/mechanical", json=bad, headers=self.admin_headers).status_code, 422)
 
         sens = self.client.get("/api/v1/sensors").json()["config"]
         self.assertEqual(sens["config_type"], "sensor_extrinsics")
-        self.assertEqual(self.client.put("/api/v1/sensors", json=sens).status_code, 200)
+        self.assertEqual(self.client.put("/api/v1/sensors", json=sens).status_code, 403)
+        self.assertEqual(self.client.put("/api/v1/sensors", json=sens, headers=self.admin_headers).status_code, 200)
 
-        gen = self.client.post("/api/v1/config/generate-ros").json()
+        self.assertEqual(self.client.post("/api/v1/config/generate-ros").status_code, 403)
+        gen = self.client.post("/api/v1/config/generate-ros", headers=self.admin_headers).json()
         self.assertTrue(gen["ok"])
         for key in ("studica_params", "ydlidar_params", "slam_toolbox", "nav2_params", "robot_urdf"):
             self.assertTrue(Path(gen["generated_files"][key]).is_file())
@@ -114,11 +134,40 @@ class TestDashboardAPIIntegration(unittest.TestCase):
         self.assertIn("wlp0s20f3", prev["proposed_laptop_cyclonedds_xml"])
         self.assertIn("wlan0", prev["proposed_robot_cyclonedds_xml"])
 
+        self.assertEqual(
+            self.client.post(
+                "/api/v1/setup/network-profiles/apply",
+                json={"profile_name": "competition", "confirm": False},
+            ).status_code,
+            403,
+        )
         blocked = self.client.post(
             "/api/v1/setup/network-profiles/apply",
             json={"profile_name": "competition", "confirm": False},
+            headers=self.admin_headers,
         ).json()
         self.assertFalse(blocked["applied"])
+
+    def test_supervisor_password_protects_setup_and_all_config_overwrites(self) -> None:
+        # Verification endpoint
+        self.assertFalse(
+            self.client.post("/api/v1/security/verify-admin", headers={"X-RDMS-Admin-Password": "bad"}).json()["valid"]
+        )
+        self.assertTrue(
+            self.client.post("/api/v1/security/verify-admin", headers=self.admin_headers).json()["valid"]
+        )
+        # All robot setup & config overwrite endpoints reject unauthenticated calls with 403
+        for method, path, payload in [
+            ("POST", "/api/v1/setup/install", {"mode": "offline", "target": "robot", "workspace_action": "preserve"}),
+            ("POST", "/api/v1/setup/sync-clock", {"confirm": True}),
+            ("POST", "/api/v1/setup/git-sync/pull", {}),
+            ("POST", "/api/v1/mechanical/apply", {}),
+            ("PUT", "/api/v1/controller/profile", {}),
+            ("PUT", "/api/v1/gpio/config", {}),
+            ("POST", "/api/v1/gpio/apply", {}),
+        ]:
+            resp = self.client.request(method, path, json=payload)
+            self.assertEqual(resp.status_code, 403, f"Expected 403 for {method} {path}")
 
     def test_remaining_tabs_endpoints_respond_cleanly(self) -> None:
         self.assertEqual(self.client.get("/api/v1/setup/laptop").status_code, 200)

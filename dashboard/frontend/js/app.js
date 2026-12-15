@@ -57,15 +57,129 @@
     });
   }
 
+  // --- Supervisor Password Guard (Robot Setup & Any Configuration Overwrite) ---
+  const ADMIN_PROTECTED_ENDPOINTS = {
+    "POST /api/v1/setup/install": "Robot / Workspace Setup & Installation (Tab 1)",
+    "POST /api/v1/setup/sync-clock": "Synchronize Robot System Clock (Tab 1)",
+    "POST /api/v1/setup/network-profiles/apply": "Overwrite & Apply Network Profile (Tab 1)",
+    "POST /api/v1/setup/git-sync/pull": "Pull & Overwrite Workspace from Git (Tab 1)",
+    "PUT /api/v1/mechanical": "Overwrite Mechanical Configuration (Tab 3)",
+    "POST /api/v1/mechanical/apply": "Overwrite Mechanical Configuration & Apply to Robot (Tab 3)",
+    "POST /api/v1/config/generate-ros": "Generate & Overwrite ROS 2 Configuration Files",
+    "PUT /api/v1/controller/profile": "Overwrite RC Controller Profile Configuration (Tab 4)",
+    "PUT /api/v1/gpio/config": "Overwrite VMX GPIO Pinout Configuration (Tab 5)",
+    "POST /api/v1/gpio/apply": "Overwrite VMX GPIO Configuration & Apply to Robot (Tab 5)",
+    "PUT /api/v1/sensors": "Overwrite Sensor Extrinsics Configuration (Tab 6)",
+  };
+
+  function promptAdminPassword(actionLabel) {
+    return new Promise((resolve) => {
+      const dlg = $("admin-password-dialog");
+      const form = $("admin-pw-form");
+      const inp = $("inp-admin-password");
+      const errBox = $("admin-pw-error");
+      const btnCancel = $("btn-admin-pw-cancel");
+      const btnSubmit = $("btn-admin-pw-submit");
+
+      $("admin-pw-action").innerHTML = `<strong>Protected Action:</strong> ${actionLabel}`;
+      inp.value = "";
+      errBox.textContent = "";
+      errBox.hidden = true;
+      btnSubmit.disabled = false;
+
+      let settled = false;
+      const cleanup = () => {
+        form.removeEventListener("submit", onSubmit);
+        btnCancel.removeEventListener("click", onCancel);
+        dlg.removeEventListener("cancel", onCancel);
+        inp.value = "";
+      };
+      const finish = (pw) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        if (dlg.open) dlg.close();
+        resolve(pw);
+      };
+      const onCancel = (e) => {
+        if (e && e.type === "cancel") e.preventDefault();
+        finish(null);
+      };
+      const onSubmit = async (e) => {
+        e.preventDefault();
+        const candidate = inp.value;
+        if (!candidate) {
+          errBox.textContent = "Please enter the supervisor password.";
+          errBox.hidden = false;
+          inp.focus();
+          return;
+        }
+        btnSubmit.disabled = true;
+        try {
+          const vRes = await fetch("/api/v1/security/verify-admin", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-RDMS-Admin-Password": candidate },
+          });
+          const vData = await vRes.json().catch(() => ({ ok: false, valid: false }));
+          if (vRes.ok && vData.valid) {
+            finish(candidate);
+            return;
+          }
+          errBox.textContent = "Incorrect password. Setup / configuration overwrite blocked.";
+          errBox.hidden = false;
+          inp.value = "";
+          inp.focus();
+        } catch (_err) {
+          errBox.textContent = "Could not verify password with dashboard backend.";
+          errBox.hidden = false;
+        } finally {
+          btnSubmit.disabled = false;
+        }
+      };
+
+      form.addEventListener("submit", onSubmit);
+      btnCancel.addEventListener("click", onCancel);
+      dlg.addEventListener("cancel", onCancel);
+      dlg.showModal();
+      setTimeout(() => inp.focus(), 30);
+    });
+  }
+
   // --- Fetch JSON wrapper ---
   async function api(url, opts = {}) {
-    const res = await fetch(url, {
-      headers: { "Content-Type": "application/json", ...(opts.headers || {}) },
-      ...opts,
-    });
-    const data = await res.json().catch(() => ({ ok: false, error: `HTTP ${res.status}` }));
+    const method = String(opts.method || "GET").toUpperCase();
+    const cleanPath = String(url).split("?")[0];
+    const routeKey = `${method} ${cleanPath}`;
+    const headers = { "Content-Type": "application/json", ...(opts.headers || {}) };
+
+    // Proactively request supervisor password for robot setup & configuration overwrites
+    if (ADMIN_PROTECTED_ENDPOINTS[routeKey] && !headers["X-RDMS-Admin-Password"]) {
+      const pw = await promptAdminPassword(opts.adminActionLabel || ADMIN_PROTECTED_ENDPOINTS[routeKey]);
+      if (!pw) {
+        return { ok: false, status: 403, cancelled: true, data: { ok: false, error: "Action cancelled (supervisor password required)." } };
+      }
+      headers["X-RDMS-Admin-Password"] = pw;
+    }
+
+    let res = await fetch(url, { ...opts, headers });
+    let data = await res.json().catch(() => ({ ok: false, error: `HTTP ${res.status}` }));
+
+    // Fallback: handle dynamic server-side 403 password challenges (e.g., overwriting an existing map)
+    if (
+      res.status === 403 &&
+      (data?.detail?.code === "ADMIN_PASSWORD_REQUIRED" || data?.detail?.code === "ADMIN_PASSWORD_INVALID")
+    ) {
+      const pw = await promptAdminPassword(opts.adminActionLabel || `Overwrite / Protected Action (${cleanPath})`);
+      if (!pw) {
+        return { ok: false, status: 403, cancelled: true, data: { ok: false, error: "Action cancelled (supervisor password required)." } };
+      }
+      headers["X-RDMS-Admin-Password"] = pw;
+      res = await fetch(url, { ...opts, headers });
+      data = await res.json().catch(() => ({ ok: false, error: `HTTP ${res.status}` }));
+    }
+
     if (!res.ok && !data.error) {
-      data.error = data.detail ? JSON.stringify(data.detail) : `HTTP ${res.status}`;
+      data.error = (data.detail && data.detail.error) ? data.detail.error : (data.detail ? JSON.stringify(data.detail) : `HTTP ${res.status}`);
     }
     return { ok: res.ok, status: res.status, data };
   }
@@ -384,6 +498,12 @@
     }
     const host = $("wiz-robot-ip").value.trim();
     const username = $("wiz-robot-user").value.trim() || "vmx";
+    const adminPw = await promptAdminPassword(`Robot ${action.toUpperCase()} Setup (${mode}) on ${username}@${host}`);
+    if (!adminPw) {
+      showToast("Robot setup cancelled (supervisor password required).", true);
+      return;
+    }
+    const authHeaders = { "X-RDMS-Admin-Password": adminPw };
     $("inp-robot-ip").value = host;
     $("inp-robot-user").value = username;
     wizDlg.close("start");
@@ -396,18 +516,26 @@
     }
     // 2. Optional clock sync
     if ($("wiz-chk-clock").checked) {
-      await api("/api/v1/setup/sync-clock", { method: "POST", body: JSON.stringify({ confirm: true }) });
+      await api("/api/v1/setup/sync-clock", {
+        method: "POST",
+        headers: authHeaders,
+        body: JSON.stringify({ confirm: true }),
+      });
     }
     // 3. Launch robot clean/fresh installation job
     const inst = await api("/api/v1/setup/install", {
       method: "POST",
+      headers: authHeaders,
       body: JSON.stringify({ mode, target: "robot", workspace_action: action, confirm_clean: confirmed, skip_apt: true }),
     });
     if (inst.data?.ok) {
       showToast(`Robot ${action.toUpperCase()} installation started (${mode}). Watching live [ROBOT] logs...`);
       renderInstallJob(inst.data.job);
       if ($("wiz-chk-configs").checked) {
-        setTimeout(() => api("/api/v1/config/generate-ros?push_to_robot=true", { method: "POST" }).catch(() => {}), 8000);
+        setTimeout(
+          () => api("/api/v1/config/generate-ros?push_to_robot=true", { method: "POST", headers: authHeaders }).catch(() => {}),
+          8000
+        );
       }
     } else {
       showToast(inst.data?.error || "Failed to launch robot installation", true);
