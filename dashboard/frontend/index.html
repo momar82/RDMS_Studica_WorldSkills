@@ -466,10 +466,87 @@
     <!-- ==================== TAB 6: SENSORS & SENSOR POSITIONING ==================== -->
     <section role="tabpanel" id="panel-sensors" aria-labelledby="tab-btn-sensors" hidden>
       <div class="panel-inner">
+        <!-- LIVE MULTI-SENSOR MONITOR -->
+        <div class="card">
+          <div class="card-header">
+            <h2>Live Multi-Sensor Monitor (YDLidar • Orbbec RGB • 3D Depth • NavX IMU)</h2>
+            <div class="btn-row">
+              <button type="button" class="btn btn-ok" data-robot-ctl="start-lidar">Start LiDAR</button>
+              <button type="button" class="btn btn-danger" data-robot-ctl="stop-lidar">Stop LiDAR</button>
+              <button type="button" class="btn btn-primary" data-robot-ctl="start-camera">Start 3D Camera (Orbbec)</button>
+              <button type="button" class="btn btn-danger" data-robot-ctl="stop-camera">Stop 3D Camera</button>
+              <button type="button" class="btn" id="btn-refresh-sensors">Refresh</button>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <!-- 1. LIVE LIDAR RADAR -->
+            <div class="card" style="padding:12px;">
+              <div class="card-header" style="margin-bottom:8px;">
+                <h3>1. YDLidar 360&deg; Live Radar (<code>/scan</code>)</h3>
+                <span class="badge warn" id="badge-live-lidar">Standby</span>
+              </div>
+              <canvas id="canvas-live-lidar" class="viz-canvas" width="520" height="270"></canvas>
+              <div class="grid-4" style="margin-top:8px;">
+                <div class="kpi"><div class="kpi-label">Front</div><div class="kpi-value" style="font-size:15px;" id="mon-lid-f">—</div></div>
+                <div class="kpi"><div class="kpi-label">Left</div><div class="kpi-value" style="font-size:15px;" id="mon-lid-l">—</div></div>
+                <div class="kpi"><div class="kpi-label">Right</div><div class="kpi-value" style="font-size:15px;" id="mon-lid-r">—</div></div>
+                <div class="kpi"><div class="kpi-label">Rate / Pts</div><div class="kpi-value" style="font-size:15px;" id="mon-lid-hz">—</div></div>
+              </div>
+            </div>
+
+            <!-- 2. LIVE RGB CAMERA -->
+            <div class="card" style="padding:12px;">
+              <div class="card-header" style="margin-bottom:8px;">
+                <h3>2. Orbbec Gemini E — Live RGB Camera (<code>/camera/color/image_raw</code>)</h3>
+                <span class="badge warn" id="badge-live-rgb">Standby</span>
+              </div>
+              <div style="background:#080f1a; border:1px solid var(--border); border-radius:8px; overflow:hidden; text-align:center;">
+                <img id="img-live-rgb" alt="Orbbec RGB Live Feed" style="width:100%; height:270px; object-fit:contain; display:block;" />
+              </div>
+              <div class="grid-3" style="margin-top:8px;">
+                <div class="kpi"><div class="kpi-label">Resolution</div><div class="kpi-value" style="font-size:15px;" id="mon-rgb-res">—</div></div>
+                <div class="kpi"><div class="kpi-label">Stream FPS</div><div class="kpi-value" style="font-size:15px;" id="mon-rgb-fps">—</div></div>
+                <div class="kpi"><div class="kpi-label">Encoding</div><div class="kpi-value" style="font-size:15px;" id="mon-rgb-enc">—</div></div>
+              </div>
+            </div>
+
+            <!-- 3. LIVE 3D DEPTH CAMERA -->
+            <div class="card" style="padding:12px;">
+              <div class="card-header" style="margin-bottom:8px;">
+                <h3>3. Orbbec Gemini E — Live 3D Depth Map (<code>/camera/depth/image_raw</code>)</h3>
+                <span class="badge warn" id="badge-live-depth">Standby</span>
+              </div>
+              <div style="background:#080f1a; border:1px solid var(--border); border-radius:8px; overflow:hidden; text-align:center;">
+                <img id="img-live-depth" alt="Orbbec 3D Depth Heatmap" style="width:100%; height:270px; object-fit:contain; display:block;" />
+              </div>
+              <div class="grid-3" style="margin-top:8px;">
+                <div class="kpi"><div class="kpi-label">Center Depth</div><div class="kpi-value" style="font-size:15px;" id="mon-dep-center">—</div></div>
+                <div class="kpi"><div class="kpi-label">Min / Max</div><div class="kpi-value" style="font-size:15px;" id="mon-dep-range">—</div></div>
+                <div class="kpi"><div class="kpi-label">Depth FPS</div><div class="kpi-value" style="font-size:15px;" id="mon-dep-fps">—</div></div>
+              </div>
+            </div>
+
+            <!-- 4. LIVE 3D DEPTH POINT CLOUD & NAVX IMU -->
+            <div class="card" style="padding:12px;">
+              <div class="card-header" style="margin-bottom:8px;">
+                <h3>4. Live 3D PointCloud (<code>/camera/depth/points</code>) &amp; NavX IMU</h3>
+                <span class="badge warn" id="badge-live-pc">Standby</span>
+              </div>
+              <canvas id="canvas-live-pointcloud" class="viz-canvas" width="520" height="270"></canvas>
+              <div class="grid-4" style="margin-top:8px;">
+                <div class="kpi"><div class="kpi-label">IMU Roll</div><div class="kpi-value" style="font-size:15px;" id="mon-imu-r">—</div></div>
+                <div class="kpi"><div class="kpi-label">IMU Pitch</div><div class="kpi-value" style="font-size:15px;" id="mon-imu-p">—</div></div>
+                <div class="kpi"><div class="kpi-label">IMU Yaw</div><div class="kpi-value" style="font-size:15px;" id="mon-imu-y">—</div></div>
+                <div class="kpi"><div class="kpi-label">3D Points</div><div class="kpi-value" style="font-size:15px;" id="mon-pc-pts">—</div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <div class="card">
           <div class="card-header">
             <h2>Detected Hardware Sensors &amp; ROS 2 Topics</h2>
-            <button type="button" class="btn" id="btn-refresh-sensors">Refresh Sensors</button>
           </div>
           <div class="table-wrapper">
             <table>

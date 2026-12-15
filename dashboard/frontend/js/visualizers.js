@@ -327,5 +327,146 @@ window.RDMSViz = (() => {
     ctx.restore();
   }
 
-  return { drawMechanicalTopView, Sensor3DViewer, renderGamepadSVG, drawSlamMapCanvas };
+  function drawLiveLidarRadar(canvas, lidar) {
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    const W = canvas.width, H = canvas.height;
+    ctx.fillStyle = "#080f1a";
+    ctx.fillRect(0, 0, W, H);
+
+    const cx = W / 2, cy = H / 2;
+    const maxR = Math.min(W, H) * 0.44;
+    const maxMeters = 4.0;
+    const ppm = maxR / maxMeters;
+
+    // Concentric range rings (0.5m, 1m, 2m, 3m, 4m)
+    [0.5, 1.0, 2.0, 3.0, 4.0].forEach((m) => {
+      const r = m * ppm;
+      ctx.strokeStyle = m === 1.0 || m === 2.0 ? "rgba(56,189,248,0.28)" : "rgba(56,189,248,0.14)";
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = "#64748b"; ctx.font = "10px monospace";
+      ctx.fillText(`${m}m`, cx + 4, cy - r + 11);
+    });
+
+    // Crosshairs (+X forward is UP on radar, +Y left is LEFT on radar)
+    ctx.strokeStyle = "rgba(148,163,184,0.18)";
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - maxR); ctx.lineTo(cx, cy + maxR);
+    ctx.moveTo(cx - maxR, cy); ctx.lineTo(cx + maxR, cy);
+    ctx.stroke();
+
+    // Sector labels
+    ctx.fillStyle = "#94a3b8"; ctx.font = "bold 11px monospace";
+    ctx.fillText("FRONT (+X)", cx - 34, 14);
+    ctx.fillText("LEFT (+Y)", 8, cy - 6);
+    ctx.fillText("RIGHT", W - 44, cy - 6);
+
+    // Robot marker at center
+    ctx.fillStyle = "#38bdf8";
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - 11); ctx.lineTo(cx - 7, cy + 8); ctx.lineTo(cx, cy + 4); ctx.lineTo(cx + 7, cy + 8);
+    ctx.closePath();
+    ctx.fill();
+
+    const pts = lidar?.scan_points || [];
+    if (!lidar?.available || !pts.length) {
+      ctx.fillStyle = "#94a3b8"; ctx.font = "12px monospace";
+      ctx.fillText("Waiting for /scan — Click 'Start LiDAR' above", 16, H - 14);
+      return;
+    }
+
+    let closest = null, bestD = 999;
+    for (const [lx, ly] of pts) {
+      const d = Math.hypot(lx, ly);
+      // REP-103: +X forward -> screen -Y (up); +Y left -> screen -X (left)
+      const sx = cx - ly * ppm;
+      const sy = cy - lx * ppm;
+      if (d < bestD) { bestD = d; closest = [sx, sy, d]; }
+      ctx.fillStyle = d < 0.5 ? "#ef4444" : (d < 1.2 ? "#f59e0b" : "#22d3ee");
+      ctx.fillRect(sx - 2, sy - 2, 4, 4);
+    }
+    if (closest) {
+      ctx.strokeStyle = "#ef4444"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(closest[0], closest[1], 7, 0, Math.PI * 2); ctx.stroke();
+    }
+  }
+
+  class PointCloud3DViewer {
+    constructor(canvas) {
+      this.canvas = canvas;
+      this.yaw = -0.35;
+      this.pitch = 0.25;
+      this.dragging = false;
+      this.lastX = 0;
+      this.lastY = 0;
+      this.points = [];
+      if (canvas) {
+        canvas.addEventListener("pointerdown", (e) => { this.dragging = true; this.lastX = e.clientX; this.lastY = e.clientY; });
+        window.addEventListener("pointerup", () => { this.dragging = false; });
+        window.addEventListener("pointermove", (e) => {
+          if (!this.dragging) return;
+          this.yaw += (e.clientX - this.lastX) * 0.01;
+          this.pitch = Math.max(-1.2, Math.min(1.2, this.pitch + (e.clientY - this.lastY) * 0.01));
+          this.lastX = e.clientX; this.lastY = e.clientY;
+          this.render();
+        });
+      }
+    }
+    setPoints(pts) {
+      this.points = pts || [];
+      this.render();
+    }
+    render() {
+      if (!this.canvas) return;
+      const ctx = this.canvas.getContext("2d");
+      const W = this.canvas.width, H = this.canvas.height;
+      ctx.fillStyle = "#080f1a";
+      ctx.fillRect(0, 0, W, H);
+      const cx = W / 2, cy = H / 2 + 12;
+      const cyw = Math.cos(this.yaw), syw = Math.sin(this.yaw);
+      const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
+
+      // Draw camera frustum origin
+      const proj = (x, y, z) => {
+        // Camera optical frame: X right, Y down, Z forward -> center Z around 1.5m
+        const dz = z - 1.5;
+        const rx = x * cyw + dz * syw;
+        const rz = -x * syw + dz * cyw;
+        const ry = y * cp - rz * sp;
+        const rz2 = y * sp + rz * cp;
+        const sc = 240 / Math.max(0.4, 3.0 + rz2);
+        return [cx + rx * sc, cy + ry * sc, z];
+      };
+
+      // Subtle floor grid
+      ctx.strokeStyle = "rgba(56,189,248,0.12)"; ctx.lineWidth = 1;
+      for (let g = -1.5; g <= 1.5; g += 0.5) {
+        const a = proj(g, 0.5, 0.3), b = proj(g, 0.5, 3.2);
+        ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+      }
+
+      if (!this.points.length) {
+        ctx.fillStyle = "#94a3b8"; ctx.font = "12px monospace";
+        ctx.fillText("Waiting for /camera/depth/points — Click 'Start 3D Camera' above", 14, H - 14);
+        return;
+      }
+
+      for (const [x, y, z] of this.points) {
+        const [sx, sy] = proj(x, y, z);
+        if (sx < 0 || sx > W || sy < 0 || sy > H) continue;
+        // Near = warm red/yellow, far = cyan/blue
+        const t = Math.max(0, Math.min(1, (z - 0.3) / 3.0));
+        const r = Math.round(255 * (1 - t));
+        const g = Math.round(210 * (1 - Math.abs(t - 0.5) * 1.4));
+        const b = Math.round(255 * t);
+        ctx.fillStyle = `rgb(${r},${g},${b})`;
+        ctx.fillRect(sx - 1.5, sy - 1.5, 3, 3);
+      }
+      ctx.fillStyle = "#94a3b8"; ctx.font = "11px monospace";
+      ctx.fillText(`3D Depth Preview (${this.points.length} sampled pts) • Drag to orbit`, 12, 18);
+    }
+  }
+
+  return { drawMechanicalTopView, Sensor3DViewer, renderGamepadSVG, drawSlamMapCanvas, drawLiveLidarRadar, PointCloud3DViewer };
 })();

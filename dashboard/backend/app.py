@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -658,18 +658,93 @@ def api_gpio_output(req: DIOCmdReq) -> dict[str, Any]:
 
 
 # --- TAB 6: SENSORS & SENSOR POSITIONING ---
+def _make_placeholder_jpeg(title: str, subtitle: str) -> bytes:
+    try:
+        import cv2
+        import numpy as np
+
+        img = np.full((270, 480, 3), (36, 26, 18), dtype=np.uint8)
+        cv2.rectangle(img, (8, 8), (471, 261), (82, 65, 48), 2)
+        cv2.putText(img, title, (28, 120), cv2.FONT_HERSHEY_SIMPLEX, 0.72, (235, 210, 170), 2, cv2.LINE_AA)
+        cv2.putText(img, subtitle, (28, 158), cv2.FONT_HERSHEY_SIMPLEX, 0.50, (170, 155, 135), 1, cv2.LINE_AA)
+        ok, buf = cv2.imencode(".jpg", img, [int(cv2.IMWRITE_JPEG_QUALITY), 80])
+        if ok:
+            return buf.tobytes()
+    except Exception:
+        pass
+    return b""
+
+
 @app.get("/api/v1/sensors")
 def api_get_sensors() -> dict[str, Any]:
     cfg = load_yaml(_resolve_user_config("sensors.yaml", "robot/configuration/sensors.yaml"))
     usb_list = runtime.last_robot_inspection.get("usb_devices", []) if runtime.last_robot_inspection else []
+    snap = runtime.ros2.get_snapshot()
     return {
         "config": cfg,
         "detected_usb_devices": usb_list,
         "live_telemetry": {
-            "lidar": runtime.ros2.get_snapshot()["lidar"],
-            "imu": runtime.ros2.get_snapshot()["imu"],
+            "lidar": snap["lidar"],
+            "imu": snap["imu"],
+            "camera_rgb": snap.get("camera_rgb", {}),
+            "camera_depth": snap.get("camera_depth", {}),
+            "camera_pointcloud": snap.get("camera_pointcloud", {}),
         },
     }
+
+
+@app.get("/api/v1/sensors/live")
+def api_sensors_live() -> dict[str, Any]:
+    snap = runtime.ros2.get_snapshot()
+    return {
+        "ok": True,
+        "ros2_running": snap.get("ros2_running", False),
+        "lidar": snap["lidar"],
+        "imu": snap["imu"],
+        "camera_rgb": snap.get("camera_rgb", {}),
+        "camera_depth": snap.get("camera_depth", {}),
+        "camera_pointcloud": snap.get("camera_pointcloud", {}),
+    }
+
+
+@app.get("/api/v1/sensors/frame/{stream}.jpg")
+def api_sensor_frame_jpg(stream: str) -> Response:
+    if stream not in {"rgb", "depth"}:
+        raise HTTPException(status_code=404, detail="Unknown stream (expected 'rgb' or 'depth').")
+    frame = runtime.ros2.get_camera_jpeg(stream)
+    if not frame:
+        label = "RGB Camera Standby (/camera/color/image_raw)" if stream == "rgb" else "3D Depth Standby (/camera/depth/image_raw)"
+        frame = _make_placeholder_jpeg(label, "Click 'Start 3D Camera (Orbbec)' above to stream live.")
+    return Response(content=frame, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/v1/sensors/stream/{stream}.mjpeg")
+async def api_sensor_mjpeg(stream: str) -> StreamingResponse:
+    if stream not in {"rgb", "depth"}:
+        raise HTTPException(status_code=404, detail="Unknown stream (expected 'rgb' or 'depth').")
+    placeholder = _make_placeholder_jpeg(
+        "Orbbec RGB Camera Standby" if stream == "rgb" else "Orbbec 3D Depth Camera Standby",
+        "Click 'Start 3D Camera (Orbbec)' to begin live stream.",
+    )
+
+    async def _gen():
+        while True:
+            jpg = runtime.ros2.get_camera_jpeg(stream) or placeholder
+            if jpg:
+                yield (
+                    b"--frame\r\n"
+                    b"Content-Type: image/jpeg\r\n"
+                    + f"Content-Length: {len(jpg)}\r\n\r\n".encode("ascii")
+                    + jpg
+                    + b"\r\n"
+                )
+            await asyncio.sleep(0.14)
+
+    return StreamingResponse(
+        _gen(),
+        media_type="multipart/x-mixed-replace; boundary=frame",
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @app.put("/api/v1/sensors")

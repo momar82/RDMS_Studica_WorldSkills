@@ -96,6 +96,7 @@
       const panel = $(`panel-${btn.dataset.tab}`);
       if (panel) panel.hidden = !active;
     }
+    if (tabName !== "sensors") attachSensorStreams(false);
     // Refresh tab-specific data on open
     if (tabName === "setup") loadSetupTab();
     if (tabName === "status") loadRobotStatus();
@@ -1191,6 +1192,81 @@
   });
 
   // ==================== TAB 6: SENSORS & SENSOR POSITIONING ====================
+  function attachSensorStreams(active) {
+    const rgbImg = $("img-live-rgb");
+    const depImg = $("img-live-depth");
+    if (!rgbImg || !depImg) return;
+    if (active) {
+      if (!rgbImg.src || !rgbImg.src.includes("/api/v1/sensors/stream/rgb.mjpeg")) {
+        rgbImg.src = `/api/v1/sensors/stream/rgb.mjpeg?t=${Date.now()}`;
+      }
+      if (!depImg.src || !depImg.src.includes("/api/v1/sensors/stream/depth.mjpeg")) {
+        depImg.src = `/api/v1/sensors/stream/depth.mjpeg?t=${Date.now()}`;
+      }
+    } else {
+      rgbImg.removeAttribute("src");
+      depImg.removeAttribute("src");
+    }
+  }
+
+  function renderLiveSensorMonitor(tel) {
+    if (!tel) return;
+    const lid = tel.lidar || {};
+    const rgb = tel.camera_rgb || {};
+    const dep = tel.camera_depth || {};
+    const pc = tel.camera_pointcloud || {};
+    const imu = tel.imu || {};
+
+    // 1. LiDAR Radar & Sectors
+    const bLid = $("badge-live-lidar");
+    if (bLid) {
+      bLid.className = `badge ${lid.available ? "ok" : "warn"}`;
+      bLid.textContent = lid.available ? `LIVE (${lid.hz || 0} Hz)` : "Standby";
+    }
+    const fmtM = (v) => (v != null ? `${Number(v).toFixed(2)} m` : "—");
+    if ($("mon-lid-f")) $("mon-lid-f").textContent = fmtM(lid.sectors?.front);
+    if ($("mon-lid-l")) $("mon-lid-l").textContent = fmtM(lid.sectors?.left);
+    if ($("mon-lid-r")) $("mon-lid-r").textContent = fmtM(lid.sectors?.right);
+    if ($("mon-lid-hz")) $("mon-lid-hz").textContent = lid.available ? `${lid.hz || 0} Hz / ${lid.points_count || 0}` : "—";
+    window.RDMSViz.drawLiveLidarRadar($("canvas-live-lidar"), lid);
+
+    // 2. RGB Camera
+    const bRgb = $("badge-live-rgb");
+    if (bRgb) {
+      bRgb.className = `badge ${rgb.available ? "ok" : "warn"}`;
+      bRgb.textContent = rgb.available ? `LIVE (${rgb.fps || 0} FPS)` : "Standby";
+    }
+    if ($("mon-rgb-res")) $("mon-rgb-res").textContent = rgb.width ? `${rgb.width}×${rgb.height}` : "—";
+    if ($("mon-rgb-fps")) $("mon-rgb-fps").textContent = rgb.available ? `${rgb.fps || 0} FPS` : "—";
+    if ($("mon-rgb-enc")) $("mon-rgb-enc").textContent = rgb.encoding || "—";
+
+    // 3. 3D Depth Camera
+    const bDep = $("badge-live-depth");
+    if (bDep) {
+      bDep.className = `badge ${dep.available ? "ok" : "warn"}`;
+      bDep.textContent = dep.available ? `LIVE (${dep.fps || 0} FPS)` : "Standby";
+    }
+    if ($("mon-dep-center")) $("mon-dep-center").textContent = fmtM(dep.center_m);
+    if ($("mon-dep-range")) $("mon-dep-range").textContent = dep.min_m != null ? `${dep.min_m}–${dep.max_m} m` : "—";
+    if ($("mon-dep-fps")) $("mon-dep-fps").textContent = dep.available ? `${dep.fps || 0} FPS` : "—";
+
+    // 4. 3D PointCloud & IMU
+    const bPc = $("badge-live-pc");
+    if (bPc) {
+      bPc.className = `badge ${pc.available ? "ok" : "warn"}`;
+      bPc.textContent = pc.available ? `LIVE (${pc.fps || 0} Hz)` : "Standby";
+    }
+    if ($("mon-imu-r")) $("mon-imu-r").textContent = imu.roll_deg != null ? `${imu.roll_deg}°` : "—";
+    if ($("mon-imu-p")) $("mon-imu-p").textContent = imu.pitch_deg != null ? `${imu.pitch_deg}°` : "—";
+    if ($("mon-imu-y")) $("mon-imu-y").textContent = imu.yaw_deg != null ? `${imu.yaw_deg}°` : "—";
+    if ($("mon-pc-pts")) $("mon-pc-pts").textContent = pc.available ? `${(pc.points_count || 0).toLocaleString()}` : "—";
+
+    if (!state.pc3d && $("canvas-live-pointcloud")) {
+      state.pc3d = new window.RDMSViz.PointCloud3DViewer($("canvas-live-pointcloud"));
+    }
+    if (state.pc3d) state.pc3d.setPoints(pc.preview_xyz || []);
+  }
+
   async function loadSensorsTab() {
     if (!state.mechanical) {
       const mRes = await api("/api/v1/mechanical");
@@ -1214,6 +1290,9 @@
         </tr>`;
       })
       .join("");
+
+    attachSensorStreams(true);
+    renderLiveSensorMonitor(data.live_telemetry || {});
 
     if (!state.sensor3d) state.sensor3d = new window.RDMSViz.Sensor3DViewer($("canvas-sensor-3d"));
     state.sensor3d.mech = state.mechanical;
@@ -1372,6 +1451,9 @@
           }
           if (msg.gamepad && state.activeTab === "controller") renderController({ ...state.controller, ...msg.gamepad });
           if (msg.install?.current_job && state.activeTab === "setup") renderInstallJob(msg.install.current_job);
+          if (msg.telemetry && state.activeTab === "sensors") {
+            renderLiveSensorMonitor(msg.telemetry);
+          }
           if (msg.telemetry && state.activeTab === "slam") {
             state.slam = { ...state.slam, odom: msg.telemetry.odom, lidar: msg.telemetry.lidar, map: msg.telemetry.map };
             window.RDMSViz.drawSlamMapCanvas($("canvas-slam-map"), state.slam, state.goal);

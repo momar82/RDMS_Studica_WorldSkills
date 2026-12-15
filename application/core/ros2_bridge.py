@@ -4,6 +4,7 @@ from __future__ import annotations
 import base64
 import math
 import os
+import struct
 import subprocess
 import threading
 import time
@@ -14,12 +15,20 @@ from typing import Any, Optional
 from deployment.ssh.ssh_client import RobotSSHClient
 
 try:
+    import cv2
+    import numpy as np
+
+    CV2_AVAILABLE = True
+except Exception:
+    CV2_AVAILABLE = False
+
+try:
     import rclpy
     from geometry_msgs.msg import PoseStamped, Twist
     from nav_msgs.msg import OccupancyGrid, Odometry
     from rclpy.node import Node
     from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
-    from sensor_msgs.msg import BatteryState, Imu, LaserScan
+    from sensor_msgs.msg import BatteryState, Image, Imu, LaserScan, PointCloud2
     from std_msgs.msg import Bool, Float64
 
     ROS2_NATIVE_AVAILABLE = True
@@ -54,6 +63,12 @@ class ROS2Bridge:
         self._dio_pubs: dict[str, Any] = {}
         self._dio_subs: dict[str, Any] = {}
         self._pending_dio_config: Optional[dict[str, Any]] = None
+        self._rgb_jpeg: Optional[bytes] = None
+        self._depth_jpeg: Optional[bytes] = None
+        self._last_rgb_mono: float = 0.0
+        self._last_depth_mono: float = 0.0
+        self._last_pc_mono: float = 0.0
+        self._last_scan_mono: float = 0.0
 
         self.software_estop_engaged = False
         self.errors: list[dict[str, Any]] = []
@@ -76,7 +91,42 @@ class ROS2Bridge:
             "motors": {
                 f"m_{i}": {"encoder": None, "rpm": None, "last_cmd": 0.0} for i in range(4)
             },
-            "lidar": {"available": False, "points_count": 0, "min_range": None, "scan_points": [], "updated_at": None},
+            "lidar": {
+                "available": False,
+                "points_count": 0,
+                "min_range": None,
+                "hz": 0.0,
+                "sectors": {"front": None, "left": None, "right": None, "rear": None},
+                "scan_points": [],
+                "updated_at": None,
+            },
+            "camera_rgb": {
+                "available": False,
+                "width": 0,
+                "height": 0,
+                "encoding": "",
+                "fps": 0.0,
+                "updated_at": None,
+            },
+            "camera_depth": {
+                "available": False,
+                "width": 0,
+                "height": 0,
+                "encoding": "",
+                "center_m": None,
+                "min_m": None,
+                "max_m": None,
+                "fps": 0.0,
+                "updated_at": None,
+            },
+            "camera_pointcloud": {
+                "available": False,
+                "points_count": 0,
+                "frame_id": "",
+                "fps": 0.0,
+                "preview_xyz": [],
+                "updated_at": None,
+            },
             "map": {"available": False, "width": 0, "height": 0, "resolution": 0.05, "origin": [0.0, 0.0], "cells_b64": None, "updated_at": None},
             "vslam_laptop_running": False,
         }
@@ -140,10 +190,14 @@ class ROS2Bridge:
             self._cli_titan = node.create_client(SetData, "/titan0/titan_cmd") if SETDATA_AVAILABLE else None
 
             # Subscribers
+            cam_qos = QoSProfile(depth=2, reliability=ReliabilityPolicy.BEST_EFFORT)
             node.create_subscription(BatteryState, "/battery_state", self._on_battery, 10)
             node.create_subscription(Imu, "/imu", self._on_imu, sensor_qos)
             node.create_subscription(Odometry, "/odom", self._on_odom, 10)
             node.create_subscription(LaserScan, "/scan", self._on_scan, sensor_qos)
+            node.create_subscription(Image, "/camera/color/image_raw", self._on_rgb_image, cam_qos)
+            node.create_subscription(Image, "/camera/depth/image_raw", self._on_depth_image, cam_qos)
+            node.create_subscription(PointCloud2, "/camera/depth/points", self._on_pointcloud, cam_qos)
             node.create_subscription(OccupancyGrid, "/map", self._on_map, map_qos)
             node.create_subscription(Bool, "/estop/state", self._on_estop_state, 10)
             node.create_subscription(Bool, "/rdms/estop_latched", self._on_estop_latched, 10)
@@ -225,23 +279,204 @@ class ROS2Bridge:
             }
 
     def _on_scan(self, msg: Any) -> None:
+        now_m = time.monotonic()
+        dt = now_m - self._last_scan_mono if self._last_scan_mono > 0 else 0.0
+        self._last_scan_mono = now_m
+        hz = round(1.0 / dt, 1) if dt > 0.01 else 0.0
+
         pts: list[list[float]] = []
         min_r = 999.0
-        step = max(1, len(msg.ranges) // 180)
-        for idx in range(0, len(msg.ranges), step):
+        sec_f = sec_l = sec_r = sec_b = 999.0
+        total = len(msg.ranges)
+        step = max(1, total // 240)
+        for idx in range(0, total):
             r = msg.ranges[idx]
             if msg.range_min < r < msg.range_max and math.isfinite(r):
-                min_r = min(min_r, r)
                 ang = msg.angle_min + idx * msg.angle_increment
-                pts.append([round(r * math.cos(ang), 3), round(r * math.sin(ang), 3)])
+                deg = math.degrees(ang)
+                if deg > 180.0:
+                    deg -= 360.0
+                elif deg < -180.0:
+                    deg += 360.0
+                if r < min_r:
+                    min_r = r
+                if -30.0 <= deg <= 30.0:
+                    sec_f = min(sec_f, r)
+                elif 30.0 < deg <= 120.0:
+                    sec_l = min(sec_l, r)
+                elif -120.0 <= deg < -30.0:
+                    sec_r = min(sec_r, r)
+                else:
+                    sec_b = min(sec_b, r)
+                if idx % step == 0:
+                    pts.append([round(r * math.cos(ang), 3), round(r * math.sin(ang), 3)])
         with self._lock:
             self.telemetry["lidar"] = {
                 "available": True,
-                "points_count": len(msg.ranges),
+                "points_count": total,
                 "min_range": round(min_r, 3) if min_r < 999.0 else None,
+                "hz": hz,
+                "sectors": {
+                    "front": round(sec_f, 2) if sec_f < 999.0 else None,
+                    "left": round(sec_l, 2) if sec_l < 999.0 else None,
+                    "right": round(sec_r, 2) if sec_r < 999.0 else None,
+                    "rear": round(sec_b, 2) if sec_b < 999.0 else None,
+                },
                 "scan_points": pts,
                 "updated_at": datetime.now(timezone.utc).isoformat(),
             }
+
+    def _on_rgb_image(self, msg: Any) -> None:
+        if not CV2_AVAILABLE:
+            return
+        now_m = time.monotonic()
+        dt = now_m - self._last_rgb_mono if self._last_rgb_mono > 0 else 0.0
+        if dt > 0 and dt < 0.11:  # Throttle encoding to ~9 FPS to stay lightweight
+            return
+        self._last_rgb_mono = now_m
+        fps = round(1.0 / dt, 1) if dt > 0.01 else 0.0
+        try:
+            h, w = int(msg.height), int(msg.width)
+            enc = str(msg.encoding).lower()
+            raw = np.frombuffer(msg.data, dtype=np.uint8)
+            if enc == "rgb8":
+                img = cv2.cvtColor(raw.reshape((h, w, 3)), cv2.COLOR_RGB2BGR)
+            elif enc == "bgr8":
+                img = raw.reshape((h, w, 3))
+            elif enc == "rgba8":
+                img = cv2.cvtColor(raw.reshape((h, w, 4)), cv2.COLOR_RGBA2BGR)
+            elif enc == "bgra8":
+                img = cv2.cvtColor(raw.reshape((h, w, 4)), cv2.COLOR_BGRA2BGR)
+            elif enc == "mono8":
+                img = cv2.cvtColor(raw.reshape((h, w)), cv2.COLOR_GRAY2BGR)
+            elif enc in {"yuyv", "yuv422_yuy2"}:
+                img = cv2.cvtColor(raw.reshape((h, w, 2)), cv2.COLOR_YUV2BGR_YUY2)
+            else:
+                return
+            if w > 480:
+                nh = int(h * 480 / w)
+                img = cv2.resize(img, (480, nh), interpolation=cv2.INTER_AREA)
+            ok, buf = cv2.imencode(".jpg", img, [int(cv2.IMWRITE_JPEG_QUALITY), 76])
+            if ok:
+                with self._lock:
+                    self._rgb_jpeg = buf.tobytes()
+                    self.telemetry["camera_rgb"] = {
+                        "available": True,
+                        "width": w,
+                        "height": h,
+                        "encoding": enc,
+                        "fps": fps,
+                        "updated_at": datetime.now(timezone.utc).isoformat(),
+                    }
+        except Exception:
+            pass
+
+    def _on_depth_image(self, msg: Any) -> None:
+        if not CV2_AVAILABLE:
+            return
+        now_m = time.monotonic()
+        dt = now_m - self._last_depth_mono if self._last_depth_mono > 0 else 0.0
+        if dt > 0 and dt < 0.11:
+            return
+        self._last_depth_mono = now_m
+        fps = round(1.0 / dt, 1) if dt > 0.01 else 0.0
+        try:
+            h, w = int(msg.height), int(msg.width)
+            enc = str(msg.encoding).lower()
+            if enc in {"16uc1", "mono16"}:
+                depth_mm = np.frombuffer(msg.data, dtype=np.uint16).reshape((h, w))
+                depth_m = depth_mm.astype(np.float32) * 0.001
+            elif enc == "32fc1":
+                depth_m = np.frombuffer(msg.data, dtype=np.float32).reshape((h, w))
+            else:
+                return
+
+            valid = np.isfinite(depth_m) & (depth_m > 0.15) & (depth_m < 6.0)
+            min_m = round(float(np.min(depth_m[valid])), 2) if np.any(valid) else None
+            max_m = round(float(np.max(depth_m[valid])), 2) if np.any(valid) else None
+
+            cy, cx = h // 2, w // 2
+            roi = depth_m[max(0, cy - 8) : min(h, cy + 8), max(0, cx - 8) : min(w, cx + 8)]
+            roi_valid = roi[np.isfinite(roi) & (roi > 0.15) & (roi < 6.0)]
+            center_m = round(float(np.median(roi_valid)), 2) if roi_valid.size > 0 else None
+
+            # False-color depth heatmap (0.2m = warm red/orange -> 4.0m = cool blue)
+            clipped = np.clip(depth_m, 0.2, 4.0)
+            norm = ((1.0 - (clipped - 0.2) / 3.8) * 255.0).astype(np.uint8)
+            color = cv2.applyColorMap(norm, cv2.COLORMAP_TURBO)
+            color[~valid] = (24, 32, 44)  # Dark slate for out-of-range/no-return pixels
+
+            if w > 480:
+                nh = int(h * 480 / w)
+                color = cv2.resize(color, (480, nh), interpolation=cv2.INTER_NEAREST)
+            ch_h, ch_w = color.shape[:2]
+            ccx, ccy = ch_w // 2, ch_h // 2
+            cv2.drawMarker(color, (ccx, ccy), (255, 255, 255), cv2.MARKER_CROSS, 18, 2)
+            label = f"{center_m:.2f} m" if center_m is not None else "-- m"
+            cv2.putText(color, label, (ccx + 12, ccy - 8), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2, cv2.LINE_AA)
+
+            ok, buf = cv2.imencode(".jpg", color, [int(cv2.IMWRITE_JPEG_QUALITY), 78])
+            if ok:
+                with self._lock:
+                    self._depth_jpeg = buf.tobytes()
+                    self.telemetry["camera_depth"] = {
+                        "available": True,
+                        "width": w,
+                        "height": h,
+                        "encoding": enc,
+                        "center_m": center_m,
+                        "min_m": min_m,
+                        "max_m": max_m,
+                        "fps": fps,
+                        "updated_at": datetime.now(timezone.utc).isoformat(),
+                    }
+        except Exception:
+            pass
+
+    def _on_pointcloud(self, msg: Any) -> None:
+        now_m = time.monotonic()
+        dt = now_m - self._last_pc_mono if self._last_pc_mono > 0 else 0.0
+        if dt > 0 and dt < 0.25:  # 4 Hz 3D preview is plenty for browser canvas
+            return
+        self._last_pc_mono = now_m
+        fps = round(1.0 / dt, 1) if dt > 0.01 else 0.0
+        try:
+            total = int(msg.width) * int(msg.height)
+            pstep = int(msg.point_step)
+            offsets = {f.name: int(f.offset) for f in msg.fields}
+            preview: list[list[float]] = []
+            if total > 0 and pstep >= 12 and {"x", "y", "z"}.issubset(offsets):
+                ox, oy, oz = offsets["x"], offsets["y"], offsets["z"]
+                stride = max(1, total // 550)
+                data = msg.data
+                for idx in range(0, total, stride):
+                    base = idx * pstep
+                    if base + max(ox, oy, oz) + 4 > len(data):
+                        break
+                    x = struct.unpack_from("<f", data, base + ox)[0]
+                    y = struct.unpack_from("<f", data, base + oy)[0]
+                    z = struct.unpack_from("<f", data, base + oz)[0]
+                    if math.isfinite(x) and math.isfinite(y) and math.isfinite(z) and 0.15 < z < 5.0:
+                        preview.append([round(x, 3), round(y, 3), round(z, 3)])
+            with self._lock:
+                self.telemetry["camera_pointcloud"] = {
+                    "available": total > 0,
+                    "points_count": total,
+                    "frame_id": str(msg.header.frame_id),
+                    "fps": fps,
+                    "preview_xyz": preview,
+                    "updated_at": datetime.now(timezone.utc).isoformat(),
+                }
+        except Exception:
+            pass
+
+    def get_camera_jpeg(self, stream: str) -> Optional[bytes]:
+        with self._lock:
+            if stream == "rgb":
+                return self._rgb_jpeg
+            if stream == "depth":
+                return self._depth_jpeg
+            return None
 
     def _on_map(self, msg: Any) -> None:
         w, h = int(msg.info.width), int(msg.info.height)
