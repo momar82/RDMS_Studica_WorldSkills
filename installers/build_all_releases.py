@@ -4,16 +4,16 @@
 Builds BOTH release editions from the exact same up-to-date codebase so every
 hardware fix, UI improvement, motor/GPIO/sensor monitor, and tutorial ships in:
 
-  1. v1.0.0 (Standalone Dashboard Edition — Desktop app & CLI without VS Code .vsix)
-     - release/v1.0/RDMS_v1.0_Online.zip (+ .sha256)
-     - release/v1.0/RDMS_v1.0_Offline.zip (+ .sha256)
-     - (and Ubuntu .deb: rdms-studica-dashboard_1.0.0_amd64.deb built via build_deb_package.sh)
+  1. v1.1.0 (Standalone Dashboard Edition — Beginner Cockpit + Advanced Pro without VS Code .vsix)
+     - release/v1.1/RDMS_v1.1_Online.zip (+ .sha256)
+     - release/v1.1/RDMS_v1.1_Offline.zip (+ .sha256)
+     - (and Ubuntu .deb: rdms-studica-dashboard_1.1.0_amd64.deb built via build_deb_package.sh)
 
-  2. v1.6.0 (VS Code Robotics Studio + Python SDK Edition — includes .vsix & rdms_api)
-     - release/v1.6/RDMS_v1.6_Online.zip (+ .sha256)
-     - release/v1.6/RDMS_v1.6_Offline.zip (+ .sha256)
-     - release/v1.6/rdms-studica-amr-1.6.0.vsix
-     - (and Ubuntu .deb: rdms-studica-dashboard_1.6.0_amd64.deb built via build_deb_package.sh)
+  2. v1.7.0 (VS Code Robotics Studio + Python SDK Edition — includes .vsix & rdms_api)
+     - release/v1.7/RDMS_v1.7_Online.zip (+ .sha256)
+     - release/v1.7/RDMS_v1.7_Offline.zip (+ .sha256)
+     - release/v1.7/rdms-studica-amr-1.7.0.vsix
+     - (and Ubuntu .deb: rdms-studica-dashboard_1.7.0_amd64.deb built via build_deb_package.sh)
 """
 from __future__ import annotations
 
@@ -47,7 +47,7 @@ def _build_edition(
 ) -> dict[str, object]:
     build_date = datetime.now(timezone.utc).isoformat()
     out_subdir.mkdir(parents=True, exist_ok=True)
-    short_tag = "v1.0" if edition_version.startswith("1.0") else "v1.6"
+    short_tag = "v" + ".".join(edition_version.split(".")[:2])
 
     results: dict[str, object] = {"version": edition_version, "edition": edition_label, "artifacts": {}}
 
@@ -156,31 +156,31 @@ def main() -> int:
     lw = PROJECT_ROOT / "packages/python_wheels/laptop_x86_64"
     rw = PROJECT_ROOT / "packages/python_wheels/robot_aarch64"
 
-    r_v10 = _build_edition(
-        edition_version="1.0.0",
-        edition_label="Standalone Desktop Dashboard Edition",
-        out_subdir=RELEASE_DIR / "v1.0",
+    r_v11 = _build_edition(
+        edition_version="1.1.0",
+        edition_label="Standalone Desktop Dashboard Edition (Beginner Cockpit + Advanced Pro)",
+        out_subdir=RELEASE_DIR / "v1.1",
         include_vscode=False,
         laptop_wheels_cache=lw,
         robot_wheels_cache=rw,
     )
-    r_v16 = _build_edition(
-        edition_version="1.6.0",
-        edition_label="VS Code Robotics Studio + Python SDK Edition",
-        out_subdir=RELEASE_DIR / "v1.6",
+    r_v17 = _build_edition(
+        edition_version="1.7.0",
+        edition_label="VS Code Robotics Studio + Python SDK Edition (Beginner Cockpit + Advanced Pro)",
+        out_subdir=RELEASE_DIR / "v1.7",
         include_vscode=True,
         laptop_wheels_cache=lw,
         robot_wheels_cache=rw,
     )
 
-    # Keep top-level convenience copies of latest v1.6 zips in release/
+    # Keep top-level convenience copies of latest v1.7 zips in release/
     for mode in ("Online", "Offline"):
-        src = RELEASE_DIR / "v1.6" / f"RDMS_v1.6_{mode}.zip"
+        src = RELEASE_DIR / "v1.7" / f"RDMS_v1.7_{mode}.zip"
         dst = RELEASE_DIR / f"RDMS_{mode}.zip"
         shutil.copy2(src, dst)
-        shutil.copy2(RELEASE_DIR / "v1.6" / f"RDMS_v1.6_{mode}.zip.sha256", RELEASE_DIR / f"RDMS_{mode}.zip.sha256")
+        shutil.copy2(RELEASE_DIR / "v1.7" / f"RDMS_v1.7_{mode}.zip.sha256", RELEASE_DIR / f"RDMS_{mode}.zip.sha256")
 
-    print(json.dumps({"v1.0": r_v10, "v1.6": r_v16}, indent=2))
+    print(json.dumps({"v1.1": r_v11, "v1.7": r_v17}, indent=2))
     return 0
 
 

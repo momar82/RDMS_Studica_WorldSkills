@@ -1909,6 +1909,7 @@
             state.slam = { ...state.slam, odom: msg.telemetry.odom, lidar: msg.telemetry.lidar, map: msg.telemetry.map };
             window.RDMSViz.drawSlamMapCanvas($("canvas-slam-map"), state.slam, state.goal);
           }
+          window.dispatchEvent(new CustomEvent("rdms:heartbeat", { detail: msg }));
         } else if (msg.type === "install_log") {
           const con = $("install-console");
           if (con && msg.entry) {
@@ -1926,6 +1927,19 @@
     ws.onclose = () => setTimeout(connectWebSocket, 2500);
   }
 
+  window.RDMSApp = {
+    api,
+    showToast,
+    confirmModal,
+    promptAdminPassword,
+    refreshHealth,
+    openAdvancedTab(tabName) {
+      if (window.RDMSSimpleCockpit) window.RDMSSimpleCockpit.setMode("advanced");
+      const btn = document.querySelector(`.tab-btn[data-tab="${tabName}"]`);
+      if (btn) btn.click();
+    },
+  };
+
   // Initial load + deep-link support for VS Code extension (?tab=<id>&wizard=fresh)
   refreshHealth();
   loadSetupTab();
@@ -1934,6 +1948,7 @@
     const params = new URLSearchParams(window.location.search);
     const reqTab = params.get("tab");
     if (reqTab) {
+      document.documentElement.dataset.uiMode = "advanced";
       const btn = document.querySelector(`.tab-btn[data-tab="${reqTab}"]`);
       if (btn) btn.click();
     }

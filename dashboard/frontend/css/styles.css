@@ -546,3 +546,363 @@ dialog pre {
   background: var(--accent);
   color: var(--accent-text);
 }
+
+/* ============================================================================
+ * SIMPLE / BEGINNER COCKPIT MODE (Default for Grade 10 & 11 Students)
+ * + Instant Beginner <-> Advanced (9-Tab Pro) Switcher
+ * ============================================================================ */
+:root[data-ui-mode="simple"] .tab-bar,
+:root[data-ui-mode="simple"] .main-wrap {
+  display: none !important;
+}
+:root[data-ui-mode="advanced"] #simple-cockpit {
+  display: none !important;
+}
+
+.mode-switch {
+  display: inline-flex;
+  align-items: center;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 2px;
+  gap: 2px;
+}
+.mode-switch-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 5px 11px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+  white-space: nowrap;
+}
+.mode-switch-btn.active {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.sc-wrap {
+  max-width: 1380px;
+  margin: 0 auto;
+  padding: 16px 18px 28px;
+}
+.sc-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 13px;
+}
+.sc-banner-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+}
+.sc-grid {
+  display: grid;
+  grid-template-columns: 225px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+@media (max-width: 960px) {
+  .sc-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.sc-rail {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+@media (max-width: 960px) {
+  .sc-rail {
+    flex-direction: row;
+    overflow-x: auto;
+  }
+}
+.sc-nav-btn {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  padding: 11px 12px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.sc-nav-btn:hover {
+  background: var(--surface-alt);
+  border-color: var(--border);
+}
+.sc-nav-btn.active {
+  background: var(--accent);
+  color: var(--accent-text);
+  border-color: var(--accent);
+}
+.sc-nav-btn.active .sc-nav-sub {
+  color: var(--accent-text);
+  opacity: 0.82;
+}
+.sc-nav-ico {
+  font-size: 20px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.sc-nav-title {
+  font-weight: 700;
+  font-size: 13.5px;
+  line-height: 1.2;
+}
+.sc-nav-sub {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+.sc-rail-sep {
+  height: 1px;
+  background: var(--border);
+  margin: 6px 4px;
+}
+.sc-coach-btn {
+  border: 1px dashed var(--border);
+}
+
+.sc-home-grid {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 16px;
+}
+@media (max-width: 1080px) {
+  .sc-home-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.sc-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 16px 18px;
+  box-shadow: var(--shadow);
+}
+.sc-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.sc-card-head h2, .sc-card-head h3 {
+  margin: 0;
+  font-size: 15.5px;
+}
+.sc-muted {
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+
+.sc-twin-stage {
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.sc-hotspot {
+  cursor: pointer;
+  transition: filter 0.16s ease, opacity 0.16s ease;
+}
+.sc-hotspot:hover {
+  filter: brightness(1.18);
+}
+.sc-hotspot.selected rect:not(.sc-hit),
+.sc-hotspot.selected circle:not(.sc-pulse) {
+  stroke: var(--accent) !important;
+  stroke-width: 3px !important;
+}
+.sc-pulse {
+  animation: scPulseRing 2.2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+  transform-origin: center;
+  transform-box: fill-box;
+}
+@keyframes scPulseRing {
+  0% { transform: scale(0.95); opacity: 0.85; }
+  75% { transform: scale(1.26); opacity: 0; }
+  100% { transform: scale(1.26); opacity: 0; }
+}
+
+.sc-check-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sc-check-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  font-size: 13px;
+}
+
+.sc-speed-pills {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.sc-pill-btn {
+  padding: 10px 8px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text);
+  font-weight: 700;
+  font-size: 12.5px;
+  cursor: pointer;
+  text-align: center;
+}
+.sc-pill-btn small {
+  display: block;
+  font-weight: 500;
+  font-size: 11px;
+  opacity: 0.8;
+  margin-top: 2px;
+}
+.sc-pill-btn.active {
+  background: var(--accent);
+  color: var(--accent-text);
+  border-color: var(--accent);
+}
+
+.sc-dpad {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+}
+.sc-dpad-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sc-dpad-btn {
+  width: 96px;
+  height: 62px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text);
+  font-weight: 800;
+  font-size: 16px;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: transform 0.08s ease, background 0.12s ease;
+}
+.sc-dpad-btn small {
+  display: block;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+.sc-dpad-btn:active,
+.sc-dpad-btn.active {
+  transform: scale(0.95);
+  background: var(--accent);
+  color: var(--accent-text);
+  border-color: var(--accent);
+}
+.sc-dpad-btn:active small,
+.sc-dpad-btn.active small {
+  color: var(--accent-text);
+}
+.sc-dpad-stop {
+  background: var(--danger);
+  color: #ffffff;
+  border-color: var(--danger);
+}
+.sc-dpad-stop small {
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.sc-sector-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 10px;
+}
+.sc-sector {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  text-align: center;
+}
+.sc-sector-lbl {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.sc-sector-val {
+  font-size: 15px;
+  font-weight: 800;
+  font-family: var(--font-mono);
+  margin-top: 2px;
+}
+
+.sc-missions-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+}
+.sc-mission-card {
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+}
+.sc-coach-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+}
+.sc-coach-card {
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+}

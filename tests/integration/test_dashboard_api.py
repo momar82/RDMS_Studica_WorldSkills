@@ -186,6 +186,26 @@ class TestDashboardAPIIntegration(unittest.TestCase):
         self.assertIn("inputs", body)
         self.assertIn("summary", body)
 
+    def test_beginner_simple_mode_default_and_missions(self) -> None:
+        h = self.client.get("/api/v1/health").json()
+        self.assertEqual(h["ui_mode"], "simple")
+        r_adv = self.client.post("/api/v1/preferences/ui-mode", json={"ui_mode": "advanced"})
+        self.assertEqual(r_adv.status_code, 200)
+        self.assertEqual(r_adv.json()["ui_mode"], "advanced")
+        r_sim = self.client.post("/api/v1/preferences/ui-mode", json={"ui_mode": "simple"})
+        self.assertEqual(r_sim.status_code, 200)
+        self.assertEqual(r_sim.json()["ui_mode"], "simple")
+
+        m = self.client.get("/api/v1/missions").json()
+        self.assertTrue(m["ok"])
+        self.assertGreaterEqual(len(m["missions"]), 5)
+        self.assertTrue(all(x["exists"] for x in m["missions"]))
+
+        html = self.client.get("/").text
+        self.assertIn('id="simple-cockpit"', html)
+        self.assertIn('id="btn-mode-simple"', html)
+        self.assertIn('id="btn-mode-advanced"', html)
+
 
 if __name__ == "__main__":
     unittest.main()

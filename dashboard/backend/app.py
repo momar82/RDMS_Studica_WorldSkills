@@ -135,6 +135,14 @@ class ThemeReq(BaseModel):
     theme: str = Field(..., pattern="^(dark|light|system)$")
 
 
+class UIModeReq(BaseModel):
+    ui_mode: str = Field(..., pattern="^(simple|advanced)$")
+
+
+class MissionOpenReq(BaseModel):
+    mission_id: str = Field(..., pattern="^[a-z0-9_-]{2,40}$")
+
+
 # --- Application State ---
 class RDMSRuntime:
     def __init__(self) -> None:
@@ -156,6 +164,7 @@ class RDMSRuntime:
         self.last_robot_inspection: Optional[dict[str, Any]] = None
         self.last_discovery: list[dict[str, Any]] = []
         self.ui_theme = "dark"
+        self.ui_mode = "simple"
 
         self.installer = InstallerRunner(APP_ROOT, WORKSPACE_DIR, on_log=self._broadcast_threadsafe)
         self.gamepad = GamepadManager(
@@ -241,6 +250,7 @@ def api_health() -> dict[str, Any]:
         "active_errors_count": len(ros_snap["active_errors"]),
         "active_errors": ros_snap["active_errors"],
         "theme": runtime.ui_theme,
+        "ui_mode": runtime.ui_mode,
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
 
@@ -258,6 +268,12 @@ def api_verify_admin_password(request: Request) -> dict[str, Any]:
 def api_set_theme(req: ThemeReq) -> dict[str, Any]:
     runtime.ui_theme = req.theme
     return {"ok": True, "theme": runtime.ui_theme}
+
+
+@app.post("/api/v1/preferences/ui-mode")
+def api_set_ui_mode(req: UIModeReq) -> dict[str, Any]:
+    runtime.ui_mode = req.ui_mode
+    return {"ok": True, "ui_mode": runtime.ui_mode}
 
 
 # --- Emergency Stop (Persistent Safety Bar) ---
@@ -479,6 +495,116 @@ def api_robot_control(req: RobotControlActionReq) -> dict[str, Any]:
         timeout=25.0,
     )
     return {"ok": res.exit_code == 0, "action": req.action, "stdout": res.stdout, "stderr": res.stderr}
+
+
+@app.post("/api/v1/robot/wake-all")
+def api_robot_wake_all() -> dict[str, Any]:
+    """Safely wake up Robot Core, YDLidar X2, and Orbbec 3D Camera in one click (zero motor motion)."""
+    ok_ssh, err = _ensure_robot_ssh_connected()
+    if not ok_ssh:
+        return {"ok": False, "error": err, "steps": {}}
+    client = runtime.get_ssh_client()
+    steps: dict[str, Any] = {}
+    all_ok = True
+    for act in ("start-core", "start-lidar", "start-camera"):
+        r = client.run(f"bash ~/RDMS_Workspace/app/robot/scripts/rdms_robot_ctl.sh {act}", timeout=25.0)
+        ok = r.exit_code == 0
+        steps[act] = {"ok": ok, "output": (r.stdout or r.stderr or "").strip()[:300]}
+        if not ok:
+            all_ok = False
+    runtime.logger.info("ROBOT", f"Wake-All executed (all_ok={all_ok})", component="simple_cockpit")
+    return {"ok": all_ok, "steps": steps, "message": "Robot Core, LiDAR, and 3D Camera started." if all_ok else "Some subsystems reported warnings."}
+
+
+_MISSIONS_CATALOG = [
+    {
+        "id": "square_drive",
+        "title": "Mission 1: Drive in a 1m × 1m Square",
+        "difficulty": "Beginner",
+        "icon": "🟩",
+        "summary": "Make your Studica AMR drive forward 1 meter and turn 90° four times using wheel encoders & IMU.",
+        "file": "rdms_api/examples/05_move_in_square.py",
+        "run_cmd": "~/RDMS_Workspace/.venv/bin/python ~/RDMS_Workspace/app/rdms_api/examples/05_move_in_square.py",
+    },
+    {
+        "id": "lidar_dodge",
+        "title": "Mission 2: LiDAR Obstacle Dodger",
+        "difficulty": "Beginner",
+        "icon": "🛡️",
+        "summary": "Read live 360° YDLidar distances and steer smoothly around classroom obstacles automatically.",
+        "file": "rdms_api/examples/06_lidar_obstacle_avoidance.py",
+        "run_cmd": "~/RDMS_Workspace/.venv/bin/python ~/RDMS_Workspace/app/rdms_api/examples/06_lidar_obstacle_avoidance.py",
+    },
+    {
+        "id": "gpio_lab",
+        "title": "Mission 3: Lights & Buttons Lab (GPIO)",
+        "difficulty": "Beginner",
+        "icon": "💡",
+        "summary": "Verify Red/Green LEDs, Push Button, and E-Stop with the 1-click Full VMX GPIO Hardware Test Suite.",
+        "file": "rdms_api/examples/02_safe_drive_and_sensors.py",
+        "builtin_action": "open_gpio_tester",
+        "run_cmd": "~/RDMS_Workspace/.venv/bin/python ~/RDMS_Workspace/app/rdms_api/examples/02_safe_drive_and_sensors.py",
+    },
+    {
+        "id": "slam_nav",
+        "title": "Mission 4: Autonomous Room Explorer (SLAM)",
+        "difficulty": "Intermediate",
+        "icon": "🧭",
+        "summary": "Build a 2D map of your room with SLAM Toolbox, save it, and send autonomous navigation goals.",
+        "file": "rdms_api/examples/07_slam_mapping_and_navigation.py",
+        "builtin_action": "open_map_go",
+        "run_cmd": "~/RDMS_Workspace/.venv/bin/python ~/RDMS_Workspace/app/rdms_api/examples/07_slam_mapping_and_navigation.py",
+    },
+    {
+        "id": "rviz_all",
+        "title": "Mission 5: View All Sensors in 3D (RViz2)",
+        "difficulty": "Intermediate",
+        "icon": "👁️",
+        "summary": "Launch RViz2 showing the Studica robot model, live LiDAR laser dots, RGB + Depth camera, and TF tree.",
+        "file": "rdms_api/examples/08_launch_rviz_all_sensors.sh",
+        "run_cmd": "bash ~/RDMS_Workspace/app/rdms_api/examples/08_launch_rviz_all_sensors.sh",
+    },
+]
+
+
+@app.get("/api/v1/missions")
+def api_list_missions() -> dict[str, Any]:
+    import shutil as _shutil
+
+    vscode_installed = bool(_shutil.which("code"))
+    items = []
+    for m in _MISSIONS_CATALOG:
+        fpath = APP_ROOT / m["file"]
+        items.append({**m, "exists": fpath.is_file(), "abs_path": str(fpath)})
+    return {"ok": True, "vscode_installed": vscode_installed, "missions": items}
+
+
+@app.post("/api/v1/missions/open")
+def api_open_mission(req: MissionOpenReq) -> dict[str, Any]:
+    import shutil as _shutil
+    import subprocess as _sub
+
+    match = next((m for m in _MISSIONS_CATALOG if m["id"] == req.mission_id), None)
+    if not match:
+        raise HTTPException(status_code=404, detail="Unknown mission_id")
+    fpath = APP_ROOT / match["file"]
+    if not fpath.is_file():
+        return {"ok": False, "error": f"Mission script not found: {fpath}"}
+    preview = fpath.read_text(encoding="utf-8", errors="ignore")[:3500]
+    opened_vscode = False
+    if _shutil.which("code"):
+        try:
+            _sub.Popen(["code", str(fpath)], stdout=_sub.DEVNULL, stderr=_sub.DEVNULL)
+            opened_vscode = True
+        except Exception:
+            opened_vscode = False
+    return {
+        "ok": True,
+        "mission": match,
+        "abs_path": str(fpath),
+        "opened_in_vscode": opened_vscode,
+        "code_preview": preview,
+    }
 
 
 @app.post("/api/v1/robot/power")

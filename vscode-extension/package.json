@@ -1,8 +1,8 @@
 {
   "name": "rdms-studica-amr",
   "displayName": "RDMS Studica WorldSkills AMR",
-  "description": "Embedded 9-tab Robotics Dashboard, Robot Fresh Setup Wizard, Live ROS 2 Telemetry, Emergency Stop, and Python API tooling for the Studica WorldSkills Autonomous Mobile Robot.",
-  "version": "1.6.0",
+  "description": "Default Grade 10-11 Beginner Cockpit with 1-click switch to Advanced 9-Tab WorldSkills Pro Dashboard, Robot Fresh Setup Wizard, Live ROS 2 Telemetry, Emergency Stop, and Python API tooling for the Studica WorldSkills AMR.",
+  "version": "1.7.0",
   "publisher": "qstss-robotics",
   "license": "MIT",
   "repository": {

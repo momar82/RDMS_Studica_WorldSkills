@@ -2,6 +2,24 @@
 
 All notable changes to `RDMS_Studica_WorldSkills` are documented in this file.
 
+## [1.7.0] & [1.1.0] - 2026-12-15
+
+### Synchronized Across BOTH `v1.1.0` (Standalone Dashboard) and `v1.7.0` (VS Code Studio + Python SDK)
+- **Permanent Dual-Version Release Rule (`.agent/rules/dual-version-releases.md` & `installers/build_all_releases.py`):** Every update is automatically built and packaged into BOTH `v1.1.0` (Standalone) and `v1.7.0` (VS Code Robotics Studio + Python SDK + `rdms-studica-amr-1.7.0.vsix`).
+- **New Default Beginner Student Cockpit (`🎓 Beginner` ↔ `⚙️ Advanced` Switcher):**
+  - Opens by default in **Simple / Beginner Mode** designed for Grade 10 & 11 first-time robotics students, with a 1-click header toggle to switch instantly into **Advanced (9-Tab WorldSkills Pro)** mode anytime.
+  - **🤖 My Robot (Interactive Clickable Digital Twin):** Click directly on the LiDAR, 3D Camera, Left/Right Wheels (M0/M1), VMX-pi Brain, or LEDs/Buttons panel to inspect live telemetry or run safe quick tests, paired with a **3-Step Ready Checklist** and 1-click **⚡ Wake Up All Systems** (`POST /api/v1/robot/wake-all`).
+  - **🎮 Drive Cockpit:** Speed mode pills (`🐢 Turtle` / `🚶 Normal` / `🐇 Fast`), hold-to-drive D-Pad + `W A S D` keyboard driving + USB Gamepad toggle, live Orbbec RGB camera feed, and color-coded Left/Front/Right LiDAR obstacle shield.
+  - **🗺️ Map & Go Studio:** Unified 3-step **Draw Map → Tap to Go → 3D Vision (VSLAM)** workspace with click-to-place Goal Pin.
+  - **🚀 Guided Missions (`GET /api/v1/missions`, `POST /api/v1/missions/open`):** 5 Grade 10–11 hands-on labs (*Square Drive*, *LiDAR Obstacle Dodger*, *Lights & Buttons GPIO Lab*, *Autonomous Room Explorer*, *3D RViz2 All-Sensors View*) opening directly in VS Code (`v1.7`) or showing copyable code + run commands (`v1.1`).
+  - **🔒 Coach Setup:** Protected behind the supervisor password (`qstss`), giving coaches fast access to Wheels/Gears, Sensors/GPIO, Robot Fresh Install Wizard, Pi Power, and Full 9-Tab Pro Console.
+- **Included Previous Enhancements Rolled into v1.1.0 & v1.7.0:**
+  - Studica Motor Gearbox & External Gear/Pulley/Sprocket presets (`Maverick 60:1`, `NeveRest`, `#76219-2`, `#76500/#76501`, `#76451–#76454`, `#76226–#76229`).
+  - Safe Raspberry Pi Reboot & Shutdown controls (`POST /api/v1/robot/power`) in Tab 2.
+  - Tab 5 **Full VMX GPIO Hardware Test Suite** modal (`POST /api/v1/gpio/test-all`) with automated HIGH→LOW VMX readback verification and live 10 Hz input edge detection.
+  - Server-side salted PBKDF2-SHA256 **Supervisor Password Guard** (`application/security/admin_guard.py`) protecting robot setup and all configuration overwrites across every tab.
+  - **19 genuine offline Studica Robotics, YDLidar X2, Orbbec Gemini, and VMX-pi part photos** embedded into all 16 `?` parameter help popups.
+
 ## [1.6.0] & [1.0.0] - 2026-12-15
 
 ### Synchronized Across BOTH `v1.0.0` (Standalone Dashboard) and `v1.6.0` (VS Code Studio + Python SDK)
