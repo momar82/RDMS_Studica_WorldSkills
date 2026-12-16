@@ -48,22 +48,22 @@
 
 ## 📚 Complete Documentation & Tutorials
 
-| Guide | Description |
-| :--- | :--- |
-| **[🌐 Smart Home & Animated Simulator](https://momar82.github.io/RDMS_Studica_WorldSkills/)** | Interactive web homepage with 5-step onboarding & 4 live 60 FPS robotics simulations (`docs/index.html`) |
-| **[TUTORIAL_STANDALONE_DASHBOARD.md](TUTORIAL_STANDALONE_DASHBOARD.md)** | Full-screen 2-step-per-screen click tutorial (10 screens, 20 steps with mouse pointers) + Square, LiDAR, SLAM & RViz2 |
-| **[TUTORIAL_VSCODE_AND_PYTHON_API.md](TUTORIAL_VSCODE_AND_PYTHON_API.md)** | Full-screen 2-step-per-screen click tutorial for VS Code Studio + `rdms_api` Python SDK |
-| **[INSTALLATION_GUIDE.md](INSTALLATION_GUIDE.md)** | Fresh Ubuntu 22.04 laptop prerequisites, `.deb` / `.zip` installation & desktop shortcuts |
-| **[OFFLINE_INSTALLATION_GUIDE.md](OFFLINE_INSTALLATION_GUIDE.md)** | Air-gapped `x86_64` + `aarch64` setup, SHA-256 verification & Workspace Guard |
-| **[ROBOT_DEPLOYMENT_GUIDE.md](ROBOT_DEPLOYMENT_GUIDE.md)** | Robot Clean & Fresh Setup Wizard, SSH package transfer & `rdms_robot_ctl.sh` |
-| **[DASHBOARD_USER_GUIDE.md](DASHBOARD_USER_GUIDE.md)** | Complete visual dashboard reference with labeled screenshots & HD demo videos |
-| **[docs/software/PYTHON_API_GUIDE.md](docs/software/PYTHON_API_GUIDE.md)** | Complete `rdms_api` Python SDK guide (Config, Drive, Sensors, GPIO, SLAM, Nav2, VSLAM) |
-| **[docs/dashboard/VSCODE_EXTENSION_GUIDE.md](docs/dashboard/VSCODE_EXTENSION_GUIDE.md)** | VS Code Extension (`rdms-studica-amr-1.7.0.vsix`), Copilot, ROS & C/C++ setup |
-| **[NETWORK_CONFIGURATION.md](NETWORK_CONFIGURATION.md)** | Development Ethernet vs. Competition Hotspot, CycloneDDS & MacBook Git sync |
-| **[HARDWARE_CONFIGURATION.md](HARDWARE_CONFIGURATION.md)** | `mechanical.yaml`, `sensors.yaml`, `hardware_io.yaml` & Ch 8 E-Stop safety interlock |
-| **[SLAM_GUIDE.md](SLAM_GUIDE.md)** & **[VSLAM_GUIDE.md](VSLAM_GUIDE.md)** | 2D `slam_toolbox` + Nav2 and offloaded Orbbec Gemini E + RTAB-Map 3D VSLAM |
-| **[TROUBLESHOOTING.md](TROUBLESHOOTING.md)** | Field-tested fixes for CycloneDDS, TF2 clock sync, YDLidar X2 115200 baud & USB permissions |
-| **[TEST_REPORT.md](TEST_REPORT.md)** & **[CHANGELOG.md](CHANGELOG.md)** | Automated & hardware test results and full release history |
+| Visual Preview | Guide | Description |
+| :---: | :--- | :--- |
+| <a href="https://momar82.github.io/RDMS_Studica_WorldSkills/"><img src="docs/media/screenshots/00_smart_home_simulator.png" width="210" alt="Smart Home & Animated Robotics Simulator"></a> | **[🌐 Smart Home & Animated Simulator](https://momar82.github.io/RDMS_Studica_WorldSkills/)** | Interactive web homepage with 5-step first-time setup & 4 live 60 FPS robotics simulations (`docs/index.html`) |
+| <a href="DASHBOARD_USER_GUIDE.md"><img src="docs/media/screenshots/00_beginner_cockpit.png" width="210" alt="Default Beginner Student Cockpit"></a> | **[🎓 Beginner Cockpit & Dashboard Guide](DASHBOARD_USER_GUIDE.md)** | Default Grade 10–11 Digital Twin Cockpit, 1-click Advanced 9-Tab Pro console, labeled screenshots & HD demo videos |
+| <a href="TUTORIAL_STANDALONE_DASHBOARD.md"><img src="docs/media/tutorials/standalone/sa_01_steps_01_02.png" width="210" alt="Standalone Click Tutorial"></a> | **[🖥️ Standalone Click Tutorial (v1.1)](TUTORIAL_STANDALONE_DASHBOARD.md)** | Full-screen 2-step-per-screen click tutorial (10 screens, 20 steps with mouse pointers) + Square, LiDAR, SLAM & RViz2 |
+| <a href="TUTORIAL_VSCODE_AND_PYTHON_API.md"><img src="docs/media/tutorials/vscode/vs_01_steps_01_02.png" width="210" alt="VS Code and Python API Click Tutorial"></a> | **[💻 VS Code & Python SDK Tutorial (v1.7)](TUTORIAL_VSCODE_AND_PYTHON_API.md)** | Full-screen 2-step-per-screen click tutorial for VS Code Studio, GitHub Copilot, ROS 2 launch & `rdms_api` missions |
+| <a href="INSTALLATION_GUIDE.md"><img src="docs/media/screenshots/01_setup_dark_labeled.png" width="210" alt="Tab 1 Setup and Installation"></a> | **[📦 Complete Installation Guide](INSTALLATION_GUIDE.md)** | Fresh Ubuntu 22.04 student laptop prerequisites, `.deb` / `.zip` installation & automatic Desktop shortcuts |
+| <a href="OFFLINE_INSTALLATION_GUIDE.md"><img src="docs/media/screenshots/01c_setup_light_theme_labeled.png" width="210" alt="Offline Installation & Workspace Guard"></a> | **[✈️ Offline Installation Guide](OFFLINE_INSTALLATION_GUIDE.md)** | Air-gapped `x86_64` + `aarch64` setup, SHA-256 verification & safe Workspace Guard backups |
+| <a href="ROBOT_DEPLOYMENT_GUIDE.md"><img src="docs/media/screenshots/01b_robot_fresh_wizard_labeled.png" width="210" alt="Robot Clean and Fresh Setup Wizard"></a> | **[🤖 Zero-Internet Robot Deployment](ROBOT_DEPLOYMENT_GUIDE.md)** | Robot Clean & Fresh Setup Wizard, SSH package transfer & `rdms_robot_ctl.sh` preserving official Studica HAL |
+| <a href="docs/software/PYTHON_API_GUIDE.md"><img src="docs/media/tutorials/vscode/vs_05_steps_09_10.png" width="210" alt="Python SDK Missions"></a> | **[🐍 Python API Reference (`rdms_api`)](docs/software/PYTHON_API_GUIDE.md)** | Programmatic robot config, safe drive, motor testing, YDLidar, IMU, Orbbec camera, VMX GPIO, 2D SLAM, Nav2 & VSLAM |
+| <a href="docs/dashboard/VSCODE_EXTENSION_GUIDE.md"><img src="docs/media/tutorials/vscode/vs_02_steps_03_04.png" width="210" alt="VS Code Extension Panel"></a> | **[🧩 VS Code Extension Guide](docs/dashboard/VSCODE_EXTENSION_GUIDE.md)** | Embedded RDMS Dashboard inside VS Code (`rdms-studica-amr-1.7.0.vsix`), Copilot, ROS & C/C++ setup |
+| <a href="NETWORK_CONFIGURATION.md"><img src="docs/media/screenshots/02_robot_status_labeled.png" width="210" alt="Robot Status and Networking"></a> | **[🌐 Network Configuration](NETWORK_CONFIGURATION.md)** | Development Ethernet (`172.22.11.2`) vs. Competition Hotspot, CycloneDDS & MacBook Git sync |
+| <a href="HARDWARE_CONFIGURATION.md"><img src="docs/media/screenshots/03_motor_mechanical_2wd_labeled.png" width="210" alt="Motor, Wheels, Gears and Mechanical Configuration"></a> | **[⚙️ Hardware & Mechanical Configuration](HARDWARE_CONFIGURATION.md)** | `mechanical.yaml` (2WD/4WD/Mecanum/3WD Omni, Studica wheels & gears), `sensors.yaml`, `hardware_io.yaml` & E-Stop |
+| <a href="SLAM_GUIDE.md"><img src="docs/media/screenshots/07_slam_navigation_labeled.png" width="210" alt="2D SLAM Mapping and Nav2"></a> | **[🗺️ 2D SLAM & Navigation Guide](SLAM_GUIDE.md)** | Live `slam_toolbox` mapping, map management, AMCL localization & Nav2 autonomous navigation |
+| <a href="VSLAM_GUIDE.md"><img src="docs/media/screenshots/08_vslam_labeled.png" width="210" alt="3D Visual SLAM with Orbbec Gemini E"></a> | **[👁️ 3D Visual SLAM Guide](VSLAM_GUIDE.md)** | Distributed offload architecture: Orbbec Gemini E on Pi 4 + RTAB-Map 3D VSLAM on student laptop |
+| <a href="TROUBLESHOOTING.md"><img src="docs/media/screenshots/09_diagnostics_ros2_labeled.png" width="210" alt="Diagnostics and ROS 2 Monitor"></a> | **[🛠️ Troubleshooting](TROUBLESHOOTING.md) & [✅ Test Report](TEST_REPORT.md)** | Field-tested fixes for CycloneDDS, TF2 clock sync, YDLidar X2 `115200` baud, automated & hardware test results, and [CHANGELOG.md](CHANGELOG.md) |
 
 ---
 
