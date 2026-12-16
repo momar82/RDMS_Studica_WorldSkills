@@ -7,7 +7,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/qstss-robotics/RDMS_Studica_WorldSkills"
+    "url": "https://github.com/momar82/RDMS_Studica_WorldSkills"
   },
   "engines": {
     "vscode": "^1.85.0"

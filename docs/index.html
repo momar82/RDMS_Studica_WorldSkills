@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RDMS — Studica WorldSkills AMR Platform | Smart Home &amp; Interactive Simulator</title>
+  <link rel="icon" type="image/svg+xml" href="assets/rdms_icon.svg" />
+  <link rel="stylesheet" href="site.css" />
+</head>
+<body>
+
+  <!-- STICKY NAVIGATION BAR -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="#top">
+        <img src="assets/rdms_icon.svg" alt="RDMS Logo" />
+        <span>RDMS — Studica WorldSkills AMR</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary Navigation">
+        <a href="#setup">First-Time Setup</a>
+        <a href="#simulator">Interactive Simulator</a>
+        <a href="#editions">Editions (v1.1 &amp; v1.7)</a>
+        <a href="#hardware">Studica Parts</a>
+        <a href="#guides">Tutorials &amp; Docs</a>
+        <a href="https://github.com/momar82/RDMS_Studica_WorldSkills" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+      <button type="button" class="btn btn-sm" id="btn-site-theme">☀️ Light Mode</button>
+    </div>
+  </header>
+
+  <!-- ==================== HERO SECTION ==================== -->
+  <section id="top" class="hero">
+    <div class="container hero-grid">
+      <div>
+        <span class="badge accent">v1.1.0 Standalone &amp; v1.7.0 VS Code Studio • ROS 2 Humble • Zero-Internet Ready</span>
+        <h1>Build, Simulate &amp; Master Your Studica WorldSkills Robot.</h1>
+        <p class="hero-lead">
+          Designed for <strong>Grade 10 &amp; 11 first-time robotics students</strong> and WorldSkills competitors. Opens in a clean <strong>Beginner Digital Twin Cockpit</strong> by default, with 1-click switching to the full <strong>9-Tab Advanced Pro Console</strong>.
+        </p>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="#simulator">🚀 Try Animated Simulator Tutorial</a>
+          <a class="btn btn-ok" href="https://github.com/momar82/RDMS_Studica_WorldSkills/releases/tag/v1.7.0" target="_blank" rel="noopener">📥 Download v1.7.0 (VS Code + SDK)</a>
+          <a class="btn" href="https://github.com/momar82/RDMS_Studica_WorldSkills/releases/tag/v1.1.0" target="_blank" rel="noopener">📦 Download v1.1.0 (Standalone)</a>
+        </div>
+        <div class="hero-metrics">
+          <span>✅ <strong>100% Offline</strong> Competition Ready</span>
+          <span>✅ <strong>2WD / 4WD / Mecanum / 3WD Omni</strong></span>
+          <span>✅ <strong>YDLidar X2 + Orbbec 3D + VMX-pi</strong></span>
+          <span>✅ <strong>Coach Password Protected</strong></span>
+        </div>
+      </div>
+
+      <div class="hero-card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+          <strong style="font-size:13.5px;">Live 3-Computer Robotics Architecture</strong>
+          <span class="badge ok">● Animated Overview</span>
+        </div>
+        <div class="hero-canvas-wrap">
+          <canvas id="hero-arch-canvas" width="560" height="275" style="width:100%; height:auto; display:block;"></canvas>
+        </div>
+        <div style="font-size:12px; color:var(--muted); margin-top:8px;">
+          <strong>How it works:</strong> Develop on MacBook → sync to Student Ubuntu Laptop → deploy &amp; control Studica VMX-pi Robot over Ethernet (Lab) or Hotspot (Competition) with zero internet on the robot.
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== FIRST-TIME SETUP GUIDE ==================== -->
+  <section id="setup" class="band">
+    <div class="container">
+      <div class="sec-head">
+        <span class="badge ok">First-Time Onboarding</span>
+        <h2>How to Setup for the First Time (5 Simple Steps)</h2>
+        <p>Click through steps 1 to 5 to go from a brand-new student Ubuntu 22.04 laptop to driving and mapping your Studica AMR in minutes.</p>
+      </div>
+
+      <div class="stepper-pills" role="tablist">
+        <button type="button" class="step-tab active" data-step="1"><small>Step 1</small><strong>Pick Edition</strong></button>
+        <button type="button" class="step-tab" data-step="2"><small>Step 2</small><strong>Install Laptop</strong></button>
+        <button type="button" class="step-tab" data-step="3"><small>Step 3</small><strong>Connect Robot</strong></button>
+        <button type="button" class="step-tab" data-step="4"><small>Step 4</small><strong>Wake Cockpit</strong></button>
+        <button type="button" class="step-tab" data-step="5"><small>Step 5</small><strong>First Mission</strong></button>
+      </div>
+
+      <div class="card">
+        <h3 id="setup-step-title" style="margin:0 0 8px 0;">Step 1</h3>
+        <p id="setup-step-body" style="margin:0 0 12px 0; color:var(--muted);"></p>
+        <div class="code-box">
+          <button type="button" class="copy-btn" id="btn-copy-setup">Copy</button>
+          <pre id="setup-step-cmd" style="margin:0; white-space:pre-wrap;"></pre>
+        </div>
+        <div id="setup-step-tip" style="font-size:13px; color:var(--accent); font-weight:600; margin-top:8px;"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== INTERACTIVE ANIMATED SIMULATOR TUTORIAL ==================== -->
+  <section id="simulator" class="band">
+    <div class="container">
+      <div class="sec-head">
+        <span class="badge accent">Interactive Visual Learning Lab</span>
+        <h2>Animated Robotics Simulation Tutorial</h2>
+        <p>Learn how wheel kinematics, 360° LiDAR obstacle avoidance, SLAM room mapping, and VMX-pi GPIO signals actually work — interact directly with each live 60 FPS simulation below!</p>
+      </div>
+
+      <div class="sim-tabs" role="tablist">
+        <button type="button" class="sim-tab active" data-sim="square">🟩 1. Square Drive &amp; Kinematics</button>
+        <button type="button" class="sim-tab" data-sim="lidar">🛡️ 2. 360° LiDAR Obstacle Dodger</button>
+        <button type="button" class="sim-tab" data-sim="slam">🗺️ 3. SLAM Mapping &amp; Tap-to-Go</button>
+        <button type="button" class="sim-tab" data-sim="gpio">💡 4. VMX-pi GPIO &amp; E-Stop</button>
+      </div>
+
+      <div class="sim-layout">
+        <div class="sim-stage">
+          <canvas id="sim-canvas" class="sim-canvas" width="640" height="380"></canvas>
+          <div class="sim-toolbar">
+            <div style="display:flex; gap:8px;">
+              <button type="button" class="btn btn-sm btn-primary" id="btn-sim-play">⏸ Pause</button>
+              <button type="button" class="btn btn-sm" id="btn-sim-reset">↺ Reset</button>
+            </div>
+            <label style="display:flex; align-items:center; gap:8px; font-size:12.5px; color:#cbd5e1;">
+              Animation Speed:
+              <input type="range" id="rng-sim-speed" min="0.4" max="2.2" step="0.2" value="1.0" />
+              <strong id="lbl-sim-speed" style="font-family:var(--font-mono);">1.0×</strong>
+            </label>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3 id="sim-title" style="margin:0 0 8px 0;">Simulation</h3>
+          <div class="sim-kpis">
+            <div class="kpi"><div class="kpi-lbl" id="sim-kpi-1-lbl">—</div><div class="kpi-val" id="sim-kpi-1-val">—</div></div>
+            <div class="kpi"><div class="kpi-lbl" id="sim-kpi-2-lbl">—</div><div class="kpi-val" id="sim-kpi-2-val">—</div></div>
+            <div class="kpi"><div class="kpi-lbl" id="sim-kpi-3-lbl">—</div><div class="kpi-val" id="sim-kpi-3-val">—</div></div>
+          </div>
+          <p id="sim-desc" style="margin:0 0 12px 0; font-size:13.5px; color:var(--muted);"></p>
+          <div id="sim-extra"></div>
+          <div style="font-size:12px; font-weight:700; color:var(--accent); margin-bottom:4px;">Real Studica Robot Python Code (rdms_api):</div>
+          <div class="code-box" style="margin-top:0;"><pre id="sim-code" style="margin:0; white-space:pre-wrap;"></pre></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== DUAL EDITIONS (v1.1.0 & v1.7.0) ==================== -->
+  <section id="editions" class="band">
+    <div class="container">
+      <div class="sec-head">
+        <span class="badge warn">Synchronized Dual Releases</span>
+        <h2>Two Editions — Always Updated Together</h2>
+        <p>Every feature, Beginner Cockpit enhancement, part photo, and safety improvement ships simultaneously in both editions.</p>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <span class="badge">v1.1.0 • Standalone Desktop Edition</span>
+          <h3 style="margin:10px 0 8px;">RDMS Standalone Dashboard</h3>
+          <p style="color:var(--muted); font-size:14px;">Ideal for quick classroom labs, robot commissioning, hardware testing, teleoperation, and SLAM mapping without requiring VS Code.</p>
+          <ul style="font-size:13.5px; color:var(--muted); padding-left:18px;">
+            <li>Default <strong>Grade 10–11 Beginner Cockpit</strong> + <strong>Advanced 9-Tab Pro Mode</strong></li>
+            <li>Live YDLidar X2 radar, Orbbec RGB/Depth/PointCloud &amp; Full GPIO Tester</li>
+            <li>Online &amp; 100% Offline installers (<code>RDMS_v1.1_Online.zip</code>, <code>RDMS_v1.1_Offline.zip</code>)</li>
+            <li>Creates 2 Ubuntu Desktop shortcuts (Dashboard + Workspace Folder)</li>
+          </ul>
+          <a class="btn btn-primary" href="https://github.com/momar82/RDMS_Studica_WorldSkills/releases/tag/v1.1.0" target="_blank" rel="noopener">📦 Download v1.1.0 Release</a>
+        </div>
+
+        <div class="card" style="border-color:var(--accent);">
+          <span class="badge accent">v1.7.0 • Recommended Full Studio</span>
+          <h3 style="margin:10px 0 8px;">RDMS VS Code Robotics Studio + Python SDK</h3>
+          <p style="color:var(--muted); font-size:14px;">Everything in v1.1.0 plus full Python programming (<code>rdms_api</code>), embedded VS Code Dashboard Extension (<code>.vsix</code>), GitHub Copilot, ROS, and C/C++ tooling.</p>
+          <ul style="font-size:13.5px; color:var(--muted); padding-left:18px;">
+            <li>Includes <code>rdms_api</code> Python SDK (runs on Laptop &amp; directly on Robot offline)</li>
+            <li>Includes <code>rdms-studica-amr-1.7.0.vsix</code> VS Code Extension &amp; snippets</li>
+            <li>8 runnable WorldSkills missions (Square, Obstacle Avoidance, SLAM, VSLAM, RViz2)</li>
+            <li>Creates 3 Ubuntu Desktop shortcuts (Dashboard + VS Code Studio + Workspace)</li>
+          </ul>
+          <a class="btn btn-ok" href="https://github.com/momar82/RDMS_Studica_WorldSkills/releases/tag/v1.7.0" target="_blank" rel="noopener">📥 Download v1.7.0 Release</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== OFFICIAL STUDICA HARDWARE PARTS GALLERY ==================== -->
+  <section id="hardware" class="band">
+    <div class="container">
+      <div class="sec-head">
+        <span class="badge ok">Bundled Offline in All ? Help Modals</span>
+        <h2>Verified Studica WorldSkills AMR Hardware</h2>
+        <p>Every wheel, motor, gear, controller, and sensor in RDMS includes genuine reference photos and verified calibration parameters offline.</p>
+      </div>
+
+      <div class="parts-grid">
+        <div class="part-card"><div class="part-img-box"><img src="assets/parts/drivebase_studica.jpg" alt="Studica Drive Base" /></div><div class="part-meta"><strong>Studica Drive Base</strong><span>2WD / 4WD / Mecanum / 3WD Omni</span></div></div>
+        <div class="part-card"><div class="part-img-box"><img src="assets/parts/wheel_100_drive.jpg" alt="100mm Drive Wheel" /></div><div class="part-meta"><strong>100mm Drive Wheel</strong><span>SKU #76262 • 30mm Tread</span></div></div>
+        <div class="part-card"><div class="part-img-box"><img src="assets/parts/wheel_100_omni.jpg" alt="100mm Omni Wheel" /></div><div class="part-meta"><strong>100mm Omni Wheel</strong><span>SKU #76272 • 3WD Kiwi</span></div></div>
+        <div class="part-card"><div class="part-img-box"><img src="assets/parts/wheel_100_mecanum.jpg" alt="100mm Mecanum Wheel Set" /></div><div class="part-meta"><strong>100mm Mecanum Set</strong><span>SKU #76246 • X-Pattern</span></div></div>
+        <div class="part-card"><div class="part-img-box"><img src="assets/parts/motor_maverick.png" alt="Studica Maverick 12V Motor" /></div><div class="part-meta"><strong>Maverick 12V Motor</strong><span>SKU #75001 • 60:1 / 61:1</span></div></div>
+        <div class="part-card"><div class="part-img-box"><img src="assets/parts/gear_bevel_30t.jpg" alt="30T Bevel Gear Set" /></div><div class="part-meta"><strong>30T Bevel Gear Set</strong><span>SKU #76219-2 • 1:1 90°</span></div></div>
+        <div class="part-card"><div class="part-img-box"><img src="assets/parts/titan_quad.png" alt="Titan Quad Motor Controller" /></div><div class="part-meta"><strong>Titan Quad Controller</strong><span>CAN ID 42 • Ports M0–M3</span></div></div>
+        <div class="part-card"><div class="part-img-box"><img src="assets/parts/vmx_pi.jpg" alt="Studica VMX-pi Controller" /></div><div class="part-meta"><strong>Studica VMX-pi Brain</strong><span>Pi 4 + NavX IMU + DIO</span></div></div>
+        <div class="part-card"><div class="part-img-box"><img src="assets/parts/ydlidar_x2.png" alt="YDLidar X2 360 LiDAR" /></div><div class="part-meta"><strong>YDLidar X2 360°</strong><span>115200 Baud • 11.6 Hz</span></div></div>
+        <div class="part-card"><div class="part-img-box"><img src="assets/parts/orbbec_gemini.png" alt="Orbbec Gemini 3D Camera" /></div><div class="part-meta"><strong>Orbbec Gemini E</strong><span>RGB + Depth + PointCloud</span></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== COMPLETE TUTORIALS & DOCUMENTATION HUB ==================== -->
+  <section id="guides" class="band">
+    <div class="container">
+      <div class="sec-head">
+        <span class="badge accent">Step-by-Step Documentation</span>
+        <h2>Complete Tutorials, Guides &amp; Examples</h2>
+        <p>Click any guide below to view full illustrated step-by-step instructions directly on GitHub.</p>
+      </div>
+
+      <div class="docs-grid">
+        <a class="doc-card" href="https://github.com/momar82/RDMS_Studica_WorldSkills/blob/main/TUTORIAL_STANDALONE_DASHBOARD.md" target="_blank" rel="noopener">
+          <strong>🖥️ Standalone Click Tutorial (v1.1)</strong>
+          <p>10 full-screen labeled click guides (2 steps/screen with mouse pointers) + Square, LiDAR, SLAM &amp; RViz2 examples.</p>
+        </a>
+        <a class="doc-card" href="https://github.com/momar82/RDMS_Studica_WorldSkills/blob/main/TUTORIAL_VSCODE_AND_PYTHON_API.md" target="_blank" rel="noopener">
+          <strong>💻 VS Code &amp; Python SDK Tutorial (v1.7)</strong>
+          <p>8 full-screen click guides for VS Code Extension, GitHub Copilot, ROS 2 launch, and running Python missions.</p>
+        </a>
+        <a class="doc-card" href="https://github.com/momar82/RDMS_Studica_WorldSkills/blob/main/INSTALLATION_GUIDE.md" target="_blank" rel="noopener">
+          <strong>📦 Complete Installation Guide</strong>
+          <p>Fresh Ubuntu 22.04 student laptop setup, Online/Offline installers, `.deb` package, and Desktop shortcuts.</p>
+        </a>
+        <a class="doc-card" href="https://github.com/momar82/RDMS_Studica_WorldSkills/blob/main/ROBOT_DEPLOYMENT_GUIDE.md" target="_blank" rel="noopener">
+          <strong>🤖 Zero-Internet Robot Deployment</strong>
+          <p>Robot Clean &amp; Fresh Setup Wizard, SSH package transfer, and `rdms_robot_ctl.sh` without touching Studica HAL.</p>
+        </a>
+        <a class="doc-card" href="https://github.com/momar82/RDMS_Studica_WorldSkills/blob/main/docs/software/PYTHON_API_GUIDE.md" target="_blank" rel="noopener">
+          <strong>🐍 Python API Reference (rdms_api)</strong>
+          <p>Programmatic drive, motor testing, YDLidar, IMU, Orbbec camera, VMX GPIO, 2D SLAM, Nav2 &amp; 3D VSLAM.</p>
+        </a>
+        <a class="doc-card" href="https://github.com/momar82/RDMS_Studica_WorldSkills/blob/main/SLAM_GUIDE.md" target="_blank" rel="noopener">
+          <strong>🗺️ 2D SLAM &amp; Nav2 Guide</strong>
+          <p>Building classroom maps with `slam_toolbox`, saving maps, AMCL localization, and autonomous navigation.</p>
+        </a>
+        <a class="doc-card" href="https://github.com/momar82/RDMS_Studica_WorldSkills/blob/main/VSLAM_GUIDE.md" target="_blank" rel="noopener">
+          <strong>👁️ 3D Visual SLAM (Orbbec + RTAB-Map)</strong>
+          <p>Distributed offload architecture running Orbbec on Pi 4 and RTAB-Map 3D VSLAM on the student laptop.</p>
+        </a>
+        <a class="doc-card" href="https://github.com/momar82/RDMS_Studica_WorldSkills/blob/main/TROUBLESHOOTING.md" target="_blank" rel="noopener">
+          <strong>🛠️ Troubleshooting &amp; Field Recovery</strong>
+          <p>Verified fixes for CycloneDDS networking, TF2 clock drift, YDLidar X2 115200 baud, and USB permissions.</p>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="container">
+      <strong>RDMS — Studica WorldSkills AMR Platform</strong> (v1.1.0 &amp; v1.7.0) • Built for QSTSS Robotics &amp; WorldSkills Autonomous Mobile Robotics Preparation •
+      <a href="https://github.com/momar82/RDMS_Studica_WorldSkills" target="_blank" rel="noopener">github.com/momar82/RDMS_Studica_WorldSkills</a>
+    </div>
+  </footer>
+
+  <script src="simulator.js"></script>
+</body>
+</html>
